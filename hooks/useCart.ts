@@ -1,323 +1,418 @@
 "use client";
 
-import { useState } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useWixClient } from "@/context/wix-context";
-import { CartData, CartLineItem } from "@/types/product";
-import { getWixImageUrl } from "@/lib/wixMedia";
+import { useState, useCallback, useEffect } from "react";
+import {
+  useQuery,
+  useMutation,
+  useQueryClient,
+  type MutationKey,
+} from "@tanstack/react-query";
+import { useCartUI } from "@/context/cart-ui-context";
+import { wixBrowserClient, ensureWixSession } from "@/lib/wix-client.browser";
+import { CART_QUERY_KEY, productInventoryKey } from "@/lib/query-keys";
+import { getErrorMessage } from "@/lib/utils";
+import type { CartData } from "@/types/product";
+import {
+  getCart,
+  addToCart,
+  updateCartItemQuantity,
+  removeCartItem,
+  clearCart,
+  normalizeCart,
+  type AddToCartValues,
+  type UpdateCartItemQuantityValues,
+} from "@/wix-api/cart";
+import {
+  getCheckoutUrlForCurrentCart,
+  getCheckoutUrlForProduct,
+  type GetCheckoutUrlForProductValues,
+} from "@/wix-api/checkout";
 import { toast } from "sonner";
 
-export const WIX_STORES_APP_ID = "215238eb-22a5-4c36-9e7b-e7c08025e04e";
+const UPDATE_QUANTITY_MUTATION_KEY: MutationKey = ["useUpdateCartItemQuantity"];
+const REMOVE_ITEM_MUTATION_KEY: MutationKey = ["useRemoveCartItem"];
+const QUANTITY_DEBOUNCE_MS = 500;
+
+function formatCurrencyAmount(
+  amount: number,
+  currency: string = "INR",
+): string {
+  try {
+    return new Intl.NumberFormat("en-IN", {
+      style: "currency",
+      currency,
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(amount);
+  } catch {
+    return `₹${amount.toFixed(2)}`;
+  }
+}
 
 export function useCart() {
-  const { wixClient, isReady } = useWixClient();
   const queryClient = useQueryClient();
-  const [isCartOpen, setIsCartOpen] = useState(false);
+  const {
+    isCartOpen,
+    setIsCartOpen,
+    debounceTimersRef,
+    pendingQuantitiesRef,
+    syncingLineItems,
+    setLineItemSyncing,
+    stockAlerts,
+    setStockAlert,
+  } = useCartUI();
 
-  // Fetch Current Cart
   const {
     data: cart,
     isLoading,
+    isFetching,
     isError,
     refetch,
   } = useQuery<CartData>({
-    queryKey: ["cart"],
-    queryFn: async (): Promise<CartData> => {
-      try {
-        const rawCart = await wixClient.currentCart.getCurrentCart();
-        if (!rawCart) {
-          return {
-            lineItems: [],
-            subtotal: { amount: "0", formattedAmount: "₹0.00" },
-            totalQuantity: 0,
-          };
-        }
-
-        const lineItems: CartLineItem[] = (rawCart.lineItems || []).map((item: any) => {
-          const options: { name: string; value: string; colorCode?: string }[] = [];
-          if (item.descriptionLines && Array.isArray(item.descriptionLines)) {
-            for (const desc of item.descriptionLines) {
-              options.push({
-                name: desc.name?.translated || desc.name?.original || "Option",
-                value: desc.colorInfo?.translated || desc.plainText?.translated || desc.colorInfo?.original || desc.plainText?.original || "",
-                colorCode: desc.colorInfo?.code || desc.color,
-              });
-            }
-          }
-
-          return {
-            id: item._id || "",
-            productId: item.rootCatalogItemId || item.catalogReference?.catalogItemId || "",
-            variantId: item.catalogReference?.options?.variantId || undefined,
-            title: item.productName?.translated || item.productName?.original || "Item",
-            quantity: item.quantity || 1,
-            imageUrl: item.image ? getWixImageUrl(item.image, 300, 300) : "/placeholder-product.svg",
-            price: {
-              amount: item.price?.amount || "0",
-              formattedAmount: item.price?.formattedAmount || `₹${item.price?.amount || 0}`,
-            },
-            fullPrice: item.fullPrice ? {
-              amount: item.fullPrice.amount || "0",
-              formattedAmount: item.fullPrice.formattedAmount || `₹${item.fullPrice.amount || 0}`,
-            } : undefined,
-            lineItemPrice: {
-              amount: item.lineItemPrice?.amount || "0",
-              formattedAmount: item.lineItemPrice?.formattedAmount || `₹${item.lineItemPrice?.amount || 0}`,
-            },
-            options,
-            url: item.url || undefined,
-            inStock: item.availability?.status !== "NOT_AVAILABLE",
-          };
-        });
-
-        const totalQuantity = lineItems.reduce((acc, curr) => acc + curr.quantity, 0);
-
-        let subtotalAmount = 0;
-        for (const item of lineItems) {
-          subtotalAmount += parseFloat(item.lineItemPrice.amount || "0");
-        }
-        let subtotalFormatted = `₹${subtotalAmount.toFixed(2)}`;
-
-        const rawAny = rawCart as any;
-        if (rawAny.subtotal?.formattedAmount) {
-          subtotalFormatted = rawAny.subtotal.formattedAmount;
-          subtotalAmount = parseFloat(rawAny.subtotal.amount || "0");
-        }
-
-        return {
-          id: rawCart._id || undefined,
-          lineItems,
-          subtotal: {
-            amount: subtotalAmount.toString(),
-            formattedAmount: subtotalFormatted,
-          },
-          currency: rawCart.currency || "INR",
-          totalQuantity,
-        };
-      } catch (err: any) {
-        // If OWNED_CART_NOT_FOUND, return empty cart gracefully
-        if (err?.details?.applicationError?.code === "OWNED_CART_NOT_FOUND" || err?.message?.includes("Cart not found")) {
-          return {
-            lineItems: [],
-            subtotal: { amount: "0", formattedAmount: "₹0.00" },
-            totalQuantity: 0,
-          };
-        }
-        throw err;
-      }
+    queryKey: CART_QUERY_KEY,
+    queryFn: async () => {
+      await ensureWixSession();
+      return getCart(wixBrowserClient);
     },
-    enabled: isReady,
+    staleTime: 1000 * 30, // Keep cart snappy on navigation while refreshing on focus/mutations
   });
 
-  // Add to Cart Mutation
-  const addToCartMutation = useMutation({
-    mutationFn: async ({
-      productId,
-      variantId,
-      quantity = 1,
-    }: {
-      productId: string;
-      variantId?: string;
-      quantity?: number;
-    }) => {
-      const lineItemOptions: Record<string, any> = {};
-      if (variantId) {
-        lineItemOptions.variantId = variantId;
-      }
+  const isSyncingQuantity = Object.keys(syncingLineItems).length > 0;
 
-      return await wixClient.currentCart.addToCurrentCart({
-        lineItems: [
-          {
-            catalogReference: {
-              appId: WIX_STORES_APP_ID,
-              catalogItemId: productId,
-              options: Object.keys(lineItemOptions).length > 0 ? lineItemOptions : undefined,
-            },
-            quantity,
-          },
-        ],
-      });
+  // Add to Cart: immediately update cache with returned cart (no redundant GET, no auto-open drawer)
+  const addToCartMutation = useMutation({
+    mutationFn: async (values: AddToCartValues) => {
+      await ensureWixSession();
+      return addToCart(wixBrowserClient, values);
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["cart"] });
-      setIsCartOpen(true);
+    onMutate: async (variables) => {
+      const currentCart = queryClient.getQueryData<CartData>(CART_QUERY_KEY);
+      const existing = currentCart?.lineItems.find(
+        (item) =>
+          item.productId === variables.productId &&
+          (item.variantId || undefined) === (variables.variantId || undefined),
+      );
+      return {
+        previousQty: existing?.quantity || 0,
+        requestedAdd: variables.quantity || 1,
+      };
+    },
+    onSuccess: async (data, variables, context) => {
+      await queryClient.cancelQueries({ queryKey: CART_QUERY_KEY });
+      if (data?.cart) {
+        const normalized = normalizeCart(data.cart);
+        queryClient.setQueryData(CART_QUERY_KEY, normalized);
+        queryClient.invalidateQueries({
+          queryKey: productInventoryKey(variables.productId),
+        });
+
+        const updatedLine = normalized.lineItems.find(
+          (item) =>
+            item.productId === variables.productId &&
+            (item.variantId || undefined) ===
+              (variables.variantId || undefined),
+        );
+        const expectedMinQty =
+          (context?.previousQty || 0) + (context?.requestedAdd || 1);
+
+        if (updatedLine && updatedLine.quantity < expectedMinQty) {
+          const maxStock =
+            updatedLine.quantityAvailable ?? updatedLine.quantity;
+          setStockAlert(updatedLine.id, maxStock);
+          toast.warning(`Only ${maxStock} are left in stock`);
+          return;
+        }
+      } else {
+        queryClient.invalidateQueries({ queryKey: CART_QUERY_KEY });
+      }
       toast.success("Added to cart");
     },
-    onError: (err: any) => {
+    onError: (err) => {
       console.error("Add to cart error:", err);
-      toast.error(err?.message || "Failed to add item to cart");
+      toast.error(getErrorMessage(err, "Failed to add item to cart"));
     },
   });
 
-  // Update Quantity Mutation
+  // Update Quantity mutation: triggered once after rapid clicks settle via debounce
   const updateQuantityMutation = useMutation({
-    mutationFn: async ({
-      lineItemId,
-      quantity,
-    }: {
-      lineItemId: string;
-      quantity: number;
-    }) => {
-      if (quantity <= 0) {
-        return await wixClient.currentCart.removeLineItemsFromCurrentCart([lineItemId]);
-      }
-      return await wixClient.currentCart.updateCurrentCartLineItemQuantity([
-        {
-          _id: lineItemId,
-          quantity,
-        },
-      ]);
+    mutationKey: UPDATE_QUANTITY_MUTATION_KEY,
+    mutationFn: async (values: UpdateCartItemQuantityValues) => {
+      await ensureWixSession();
+      return updateCartItemQuantity(wixBrowserClient, values);
     },
-    onMutate: async ({ lineItemId, quantity }) => {
-      await queryClient.cancelQueries({ queryKey: ["cart"] });
-      const previousCart = queryClient.getQueryData<CartData>(["cart"]);
+    onSuccess: (data, variables) => {
+      const latestPending = pendingQuantitiesRef.current[variables.lineItemId];
+      // A newer click occurred while this request was in flight; let the newer call win.
+      if (latestPending !== undefined && latestPending !== variables.quantity) {
+        return;
+      }
 
-      if (previousCart) {
-        const updatedItems = previousCart.lineItems
-          .map((item) => (item.id === lineItemId ? { ...item, quantity } : item))
-          .filter((item) => item.quantity > 0);
+      delete pendingQuantitiesRef.current[variables.lineItemId];
+      setLineItemSyncing(variables.lineItemId, false);
 
-        queryClient.setQueryData<CartData>(["cart"], {
-          ...previousCart,
+      if (data?.cart) {
+        const normalized = normalizeCart(data.cart);
+        const serverItem = normalized.lineItems.find(
+          (item) => item.id === variables.lineItemId,
+        );
+
+        // If Wix clamped the requested quantity to the max available stock, fall back cleanly and alert user
+        if (serverItem && serverItem.quantity < variables.quantity) {
+          const maxStock = serverItem.quantityAvailable ?? serverItem.quantity;
+          setStockAlert(variables.lineItemId, maxStock);
+          toast.warning(`Only ${maxStock} are left in stock`);
+        } else if (
+          serverItem?.quantityAvailable !== undefined &&
+          serverItem.quantity >= serverItem.quantityAvailable
+        ) {
+          setStockAlert(variables.lineItemId, serverItem.quantityAvailable);
+        } else {
+          setStockAlert(variables.lineItemId, undefined);
+        }
+
+        queryClient.setQueryData(CART_QUERY_KEY, normalized);
+      } else if (
+        queryClient.isMutating({
+          mutationKey: UPDATE_QUANTITY_MUTATION_KEY,
+        }) === 1
+      ) {
+        queryClient.invalidateQueries({ queryKey: CART_QUERY_KEY });
+      }
+    },
+    onError: (err, variables) => {
+      delete pendingQuantitiesRef.current[variables.lineItemId];
+      setLineItemSyncing(variables.lineItemId, false);
+      toast.error(getErrorMessage(err, "Failed to update cart item quantity"));
+      queryClient.invalidateQueries({ queryKey: CART_QUERY_KEY });
+    },
+  });
+
+  const { mutate: mutateQuantity } = updateQuantityMutation;
+
+  // Debounced quantity updater: instantaneous TanStack Query cache updates on every click,
+  // coalesced into a single server call after rapid clicks pause.
+  const updateQuantity = useCallback(
+    ({ lineItemId, quantity }: UpdateCartItemQuantityValues) => {
+      const safeQuantity = Math.max(1, quantity);
+      const currentCart = queryClient.getQueryData<CartData>(CART_QUERY_KEY);
+      const currentItem = currentCart?.lineItems.find(
+        (item) => item.id === lineItemId,
+      );
+
+      // Clear prior stock limit alert if user reduces quantity below limit
+      if (currentItem && safeQuantity < currentItem.quantity) {
+        setStockAlert(lineItemId, undefined);
+      }
+
+      // 1. Instant optimistic cache update
+      if (currentCart) {
+        const currency = currentCart.currency || "INR";
+        const updatedItems = currentCart.lineItems.map((item) => {
+          if (item.id !== lineItemId) return item;
+          const unitPrice = parseFloat(item.price.amount || "0");
+          const nextLineAmount = unitPrice * safeQuantity;
+          return {
+            ...item,
+            quantity: safeQuantity,
+            lineItemPrice: {
+              amount: nextLineAmount.toFixed(2),
+              formattedAmount: formatCurrencyAmount(nextLineAmount, currency),
+            },
+          };
+        });
+
+        const nextSubtotal = updatedItems.reduce(
+          (acc, item) => acc + parseFloat(item.lineItemPrice.amount || "0"),
+          0,
+        );
+
+        queryClient.setQueryData<CartData>(CART_QUERY_KEY, {
+          ...currentCart,
           lineItems: updatedItems,
-          totalQuantity: updatedItems.reduce((acc, curr) => acc + curr.quantity, 0),
+          totalQuantity: updatedItems.reduce(
+            (acc, curr) => acc + curr.quantity,
+            0,
+          ),
+          subtotal: {
+            amount: nextSubtotal.toFixed(2),
+            formattedAmount: formatCurrencyAmount(nextSubtotal, currency),
+          },
         });
       }
 
-      return { previousCart };
-    },
-    onError: (err, variables, context) => {
-      if (context?.previousCart) {
-        queryClient.setQueryData(["cart"], context.previousCart);
-      }
-      toast.error("Failed to update quantity");
-    },
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ["cart"] });
-    },
-  });
+      // 2. Coalesce rapid clicks into a single debounced API call
+      pendingQuantitiesRef.current[lineItemId] = safeQuantity;
+      setLineItemSyncing(lineItemId, true);
 
-  // Remove Item Mutation
+      if (debounceTimersRef.current[lineItemId]) {
+        clearTimeout(debounceTimersRef.current[lineItemId]);
+      }
+
+      debounceTimersRef.current[lineItemId] = setTimeout(() => {
+        delete debounceTimersRef.current[lineItemId];
+        const targetQuantity = pendingQuantitiesRef.current[lineItemId];
+        if (targetQuantity !== undefined) {
+          mutateQuantity({
+            lineItemId,
+            quantity: targetQuantity,
+          });
+        }
+      }, QUANTITY_DEBOUNCE_MS);
+    },
+    [
+      queryClient,
+      debounceTimersRef,
+      pendingQuantitiesRef,
+      setLineItemSyncing,
+      setStockAlert,
+      mutateQuantity,
+    ],
+  );
+
+  // Remove Item: optimistic UI + cache update from response
   const removeItemMutation = useMutation({
+    mutationKey: REMOVE_ITEM_MUTATION_KEY,
     mutationFn: async (lineItemId: string) => {
-      return await wixClient.currentCart.removeLineItemsFromCurrentCart([lineItemId]);
+      await ensureWixSession();
+      if (debounceTimersRef.current[lineItemId]) {
+        clearTimeout(debounceTimersRef.current[lineItemId]);
+        delete debounceTimersRef.current[lineItemId];
+      }
+      delete pendingQuantitiesRef.current[lineItemId];
+      setLineItemSyncing(lineItemId, false);
+      setStockAlert(lineItemId, undefined);
+      return removeCartItem(wixBrowserClient, lineItemId);
     },
     onMutate: async (lineItemId) => {
-      await queryClient.cancelQueries({ queryKey: ["cart"] });
-      const previousCart = queryClient.getQueryData<CartData>(["cart"]);
+      await queryClient.cancelQueries({ queryKey: CART_QUERY_KEY });
+      const previousCart = queryClient.getQueryData<CartData>(CART_QUERY_KEY);
 
       if (previousCart) {
-        const updatedItems = previousCart.lineItems.filter((item) => item.id !== lineItemId);
-        queryClient.setQueryData<CartData>(["cart"], {
+        const currency = previousCart.currency || "INR";
+        const updatedItems = previousCart.lineItems.filter(
+          (item) => item.id !== lineItemId,
+        );
+        const nextSubtotal = updatedItems.reduce(
+          (acc, item) => acc + parseFloat(item.lineItemPrice.amount || "0"),
+          0,
+        );
+
+        queryClient.setQueryData<CartData>(CART_QUERY_KEY, {
           ...previousCart,
           lineItems: updatedItems,
-          totalQuantity: updatedItems.reduce((acc, curr) => acc + curr.quantity, 0),
+          totalQuantity: updatedItems.reduce(
+            (acc, curr) => acc + curr.quantity,
+            0,
+          ),
+          subtotal: {
+            amount: nextSubtotal.toFixed(2),
+            formattedAmount: formatCurrencyAmount(nextSubtotal, currency),
+          },
         });
       }
 
       return { previousCart };
     },
-    onError: (err, variables, context) => {
+    onSuccess: (data) => {
+      if (
+        queryClient.isMutating({ mutationKey: REMOVE_ITEM_MUTATION_KEY }) ===
+          1 &&
+        data?.cart
+      ) {
+        queryClient.setQueryData(CART_QUERY_KEY, normalizeCart(data.cart));
+      }
+      toast.success("Item removed from cart");
+    },
+    onError: (_err, _variables, context) => {
       if (context?.previousCart) {
-        queryClient.setQueryData(["cart"], context.previousCart);
+        queryClient.setQueryData(CART_QUERY_KEY, context.previousCart);
       }
       toast.error("Failed to remove item");
     },
     onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ["cart"] });
-      toast.success("Item removed from cart");
+      if (
+        queryClient.isMutating({ mutationKey: REMOVE_ITEM_MUTATION_KEY }) === 1
+      ) {
+        queryClient.invalidateQueries({ queryKey: CART_QUERY_KEY });
+      }
     },
   });
 
-  // Create Checkout from Cart
+  const clearCartMutation = useMutation({
+    mutationFn: async () => {
+      await ensureWixSession();
+      return clearCart(wixBrowserClient);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: CART_QUERY_KEY });
+    },
+  });
+
   const [isCheckingOut, setIsCheckingOut] = useState(false);
   const checkout = async () => {
     try {
       setIsCheckingOut(true);
-      const checkoutRes = await wixClient.currentCart.createCheckoutFromCurrentCart({
-        channelType: "WEB",
-      });
-
-      if (!checkoutRes.checkoutId) {
-        throw new Error("Unable to create checkout session");
-      }
-
-      const checkoutUrlRes = await wixClient.checkout.getCheckoutUrl(checkoutRes.checkoutId);
-      if (checkoutUrlRes.checkoutUrl) {
-        window.location.href = checkoutUrlRes.checkoutUrl;
-      } else {
-        throw new Error("No checkout URL returned by Wix");
-      }
-    } catch (err: any) {
+      await ensureWixSession();
+      const checkoutUrl = await getCheckoutUrlForCurrentCart(wixBrowserClient);
+      window.location.href = checkoutUrl;
+    } catch (err) {
       console.error("Checkout error:", err);
-      toast.error(err?.message || "Failed to proceed to checkout");
+      toast.error(getErrorMessage(err, "Failed to proceed to checkout"));
+    } finally {
+      // Navigation is not awaited, so this always runs. Without it a page
+      // restored from bfcache keeps the flag set and the button stays
+      // permanently disabled (pointer-events: none), swallowing all clicks.
       setIsCheckingOut(false);
     }
   };
 
-  // Buy Now direct single-item checkout
   const [isBuyingNow, setIsBuyingNow] = useState(false);
-  const buyNow = async ({
-    productId,
-    variantId,
-    quantity = 1,
-  }: {
-    productId: string;
-    variantId?: string;
-    quantity?: number;
-  }) => {
+  const buyNow = async (values: GetCheckoutUrlForProductValues) => {
     try {
       setIsBuyingNow(true);
-      const lineItemOptions: Record<string, any> = {};
-      if (variantId) {
-        lineItemOptions.variantId = variantId;
-      }
-
-      const res = await wixClient.checkout.createCheckout({
-        channelType: "WEB",
-        lineItems: [
-          {
-            catalogReference: {
-              appId: WIX_STORES_APP_ID,
-              catalogItemId: productId,
-              options: Object.keys(lineItemOptions).length > 0 ? lineItemOptions : undefined,
-            },
-            quantity,
-          },
-        ],
-      });
-
-      const checkoutId = (res as any)._id || (res as any).checkoutId;
-      if (!checkoutId) {
-        throw new Error("Failed to initialize direct checkout");
-      }
-
-      const checkoutUrlRes = await wixClient.checkout.getCheckoutUrl(checkoutId);
-      if (checkoutUrlRes.checkoutUrl) {
-        window.location.href = checkoutUrlRes.checkoutUrl;
-      } else {
-        throw new Error("No checkout URL returned by Wix");
-      }
-    } catch (err: any) {
+      await ensureWixSession();
+      const checkoutUrl = await getCheckoutUrlForProduct(
+        wixBrowserClient,
+        values,
+      );
+      window.location.href = checkoutUrl;
+    } catch (err) {
       console.error("Buy now checkout error:", err);
-      toast.error(err?.message || "Failed to initiate Buy Now");
+      toast.error(getErrorMessage(err, "Failed to initiate Buy Now"));
+    } finally {
       setIsBuyingNow(false);
     }
   };
+
+  // Safety net: coming back from the Wix-hosted checkout via the browser's
+  // back button can restore this page from bfcache with the flags still true.
+  useEffect(() => {
+    const resetPendingCheckout = (e: PageTransitionEvent) => {
+      if (!e.persisted) return;
+      setIsCheckingOut(false);
+      setIsBuyingNow(false);
+    };
+    window.addEventListener("pageshow", resetPendingCheckout);
+    return () => window.removeEventListener("pageshow", resetPendingCheckout);
+  }, []);
 
   return {
     cart,
     totalQuantity: cart?.totalQuantity || 0,
     subtotal: cart?.subtotal.formattedAmount || "₹0.00",
     isLoading,
+    isFetching,
+    isSyncingQuantity,
+    stockAlerts,
     isError,
     refetch,
     isCartOpen,
     setIsCartOpen,
     addToCart: addToCartMutation.mutate,
     isAddingToCart: addToCartMutation.isPending,
-    updateQuantity: updateQuantityMutation.mutate,
+    updateQuantity,
     removeItem: removeItemMutation.mutate,
+    clearCart: clearCartMutation.mutateAsync,
     checkout,
     isCheckingOut,
     buyNow,

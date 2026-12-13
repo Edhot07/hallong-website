@@ -61,9 +61,12 @@ export function DialogTrigger({
   const { onOpenChange } = useDialog();
 
   if (asChild && React.isValidElement(children)) {
-    return React.cloneElement(children as React.ReactElement<any>, {
-      onClick: (e: any) => {
-        (children as any).props?.onClick?.(e);
+    const child = children as React.ReactElement<{
+      onClick?: (e: React.MouseEvent) => void
+    }>
+    return React.cloneElement(child, {
+      onClick: (e: React.MouseEvent) => {
+        child.props?.onClick?.(e);
         onOpenChange(true);
       },
     });

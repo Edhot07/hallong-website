@@ -3,10 +3,20 @@ import Link from "next/link";
 import Image from "next/image";
 import { NormalizedProduct } from "@/types/product";
 import { Badge } from "@/components/ui/badge";
+import { IMAGE_PLACEHOLDER, getWixImageUrl } from "@/lib/wixMedia";
 
 export function ProductCard({ product }: { product: NormalizedProduct }) {
-  const mainImage = product.media[0] || "/placeholder-product.svg";
-  const hoverImage = product.media[1] || mainImage;
+  // Media entries may be Wix video URIs — resolve them to poster images so
+  // next/image always receives a renderable src.
+  const images: string[] = [];
+  for (const src of product.media) {
+    const url = getWixImageUrl(src);
+    if (url !== IMAGE_PLACEHOLDER && !images.includes(url)) {
+      images.push(url);
+    }
+  }
+  const mainImage = images[0] || IMAGE_PLACEHOLDER;
+  const hoverImage = images[1] || mainImage;
   const colorOption = product.options.find(
     (opt) => opt.name.toLowerCase() === "color" || opt.renderType === "SWATCH_CHOICES"
   );
@@ -40,7 +50,7 @@ export function ProductCard({ product }: { product: NormalizedProduct }) {
         <div className="absolute top-3 left-3 flex flex-col gap-1 z-10">
           {product.ribbon && (
             <Badge variant="default" className="text-[9px] font-mono tracking-widest px-2 py-0.5">
-              {typeof product.ribbon === "string" ? product.ribbon : (product.ribbon as any)?.name}
+              {product.ribbon}
             </Badge>
           )}
           {product.price.onSale && (
@@ -92,6 +102,16 @@ export function ProductCard({ product }: { product: NormalizedProduct }) {
             </span>
           )}
         </div>
+
+        {product.inStock &&
+          product.trackQuantity &&
+          product.stockQuantity !== undefined &&
+          product.stockQuantity > 0 &&
+          product.stockQuantity < 5 && (
+            <p className="mt-1.5 text-[10px] font-mono uppercase tracking-wider text-amber-600 dark:text-amber-400">
+              Only {product.stockQuantity} are left
+            </p>
+          )}
       </div>
     </article>
   );

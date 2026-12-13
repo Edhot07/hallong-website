@@ -13,6 +13,9 @@ export function CartDrawer() {
     cart,
     totalQuantity,
     subtotal,
+    isFetching,
+    isSyncingQuantity,
+    stockAlerts,
     isCartOpen,
     setIsCartOpen,
     updateQuantity,
@@ -115,8 +118,13 @@ export function CartDrawer() {
                       <div className="inline-flex items-center border border-zinc-200 dark:border-zinc-800">
                         <button
                           type="button"
-                          onClick={() => updateQuantity({ lineItemId: item.id, quantity: item.quantity - 1 })}
-                          className="size-6 flex items-center justify-center text-zinc-600 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+                          onClick={() => {
+                            if (item.quantity <= 1) return;
+                            updateQuantity({ lineItemId: item.id, quantity: item.quantity - 1 });
+                          }}
+                          disabled={item.quantity <= 1}
+                          aria-label="Decrease quantity"
+                          className="size-6 flex items-center justify-center text-zinc-600 hover:bg-zinc-100 disabled:opacity-40 disabled:cursor-not-allowed dark:hover:bg-zinc-800 transition-colors"
                         >
                           <Minus className="size-3" />
                         </button>
@@ -126,7 +134,12 @@ export function CartDrawer() {
                         <button
                           type="button"
                           onClick={() => updateQuantity({ lineItemId: item.id, quantity: item.quantity + 1 })}
-                          className="size-6 flex items-center justify-center text-zinc-600 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+                          disabled={
+                            stockAlerts[item.id] !== undefined &&
+                            item.quantity >= stockAlerts[item.id]
+                          }
+                          aria-label="Increase quantity"
+                          className="size-6 flex items-center justify-center text-zinc-600 hover:bg-zinc-100 disabled:opacity-40 disabled:cursor-not-allowed dark:hover:bg-zinc-800 transition-colors"
                         >
                           <Plus className="size-3" />
                         </button>
@@ -136,6 +149,23 @@ export function CartDrawer() {
                         Total: {item.lineItemPrice.formattedAmount}
                       </div>
                     </div>
+
+                    {(() => {
+                      const available =
+                        stockAlerts[item.id] ?? item.quantityAvailable;
+                      const showAlert =
+                        available !== undefined &&
+                        available > 0 &&
+                        (available < 5 ||
+                          stockAlerts[item.id] !== undefined ||
+                          item.quantity >= available);
+                      if (!showAlert) return null;
+                      return (
+                        <p className="mt-1.5 text-[10px] font-mono uppercase tracking-wider text-amber-600 dark:text-amber-400">
+                          Only {available} are left
+                        </p>
+                      );
+                    })()}
                   </div>
                 </div>
               ))}
@@ -158,7 +188,7 @@ export function CartDrawer() {
               <div className="space-y-2">
                 <Button
                   onClick={checkout}
-                  disabled={isCheckingOut}
+                  disabled={isCheckingOut || isFetching || isSyncingQuantity || !totalQuantity}
                   className="w-full h-11 rounded-none bg-black text-white hover:bg-zinc-800 text-xs font-mono uppercase tracking-widest flex items-center justify-center gap-2 dark:bg-white dark:text-black dark:hover:bg-zinc-200"
                 >
                   <span>{isCheckingOut ? "Connecting to Wix..." : "Proceed to Checkout"}</span>

@@ -39,6 +39,8 @@ export interface ProductVariant {
   mediaUrl?: string;
   inStock: boolean;
   preorderEnabled: boolean;
+  trackQuantity?: boolean;
+  stockQuantity?: number;
 }
 
 export interface InfoSection {
@@ -55,12 +57,28 @@ export interface NormalizedProduct {
   thumbnailUrl?: string;
   ribbon?: string;
   inStock: boolean;
+  trackQuantity?: boolean;
+  stockQuantity?: number;
   price: NormalizedPrice;
   options: ProductOption[];
   variants: ProductVariant[];
   infoSections: InfoSection[];
   categoryIds: string[];
-  raw?: any;
+  raw?: unknown;
+}
+
+/** Slim shape returned by GET /api/products — enough for search suggestions
+ *  without shipping variants/options/infoSections over the wire. */
+export interface ProductSearchHit {
+  id: string;
+  name: string;
+  slug: string;
+  imageUrl: string;
+  price: {
+    formattedCurrent: string;
+    formattedOriginal?: string;
+    onSale: boolean;
+  };
 }
 
 export interface CategoryItem {
@@ -98,6 +116,7 @@ export interface CartLineItem {
   }[];
   url?: string;
   inStock: boolean;
+  quantityAvailable?: number;
 }
 
 export interface CartData {

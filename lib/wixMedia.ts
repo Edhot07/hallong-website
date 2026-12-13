@@ -2,6 +2,7 @@
  * Wix Media Helper
  * Normalizes wix:image://v1/<id>/... URLs, wix:video:// poster frames, or raw
  * media IDs into Wix CDN URLs that are safe to hand to next/image.
+ * `getWixVideoSources` resolves wix:video:// URIs to playable CDN renditions.
  *
  * Bare upload IDs (no extension, no "~mv2.") resolve to 403 on the Wix CDN and
  * are not valid image srcs — next/image throws `Invalid URL` on them, so they
@@ -33,6 +34,26 @@ export function isRenderableImageSrc(src?: string | null): boolean {
     src.startsWith("http://") ||
     src.startsWith("data:") ||
     src.startsWith("blob:")
+  );
+}
+
+export function isWixVideoSrc(src?: string | null): src is string {
+  return !!src && src.startsWith("wix:video://");
+}
+
+const VIDEO_QUALITIES = ["1080p", "720p", "480p", "360p"] as const;
+
+/**
+ * Resolve a `wix:video://v1/<id>/<file>.mp4#...` URI to playable Wix CDN
+ * progressive sources. The browser walks the <source> list in order and
+ * falls through when a rendition is missing.
+ */
+export function getWixVideoSources(src?: string | null): string[] {
+  if (!isWixVideoSrc(src)) return [];
+  const match = src!.match(/^wix:video:\/\/v1\/([^/?#]+)\//);
+  if (!match) return [];
+  return VIDEO_QUALITIES.map(
+    (quality) => `https://video.wixstatic.com/video/${match[1]}/${quality}/mp4/file.mp4`
   );
 }
 

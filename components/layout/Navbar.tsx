@@ -7,6 +7,7 @@ import { ShoppingBag, User, Search, Menu, X } from "lucide-react";
 import { useCart } from "@/hooks/useCart";
 import { useAuth } from "@/hooks/useAuth";
 import { AuthDialog } from "@/components/auth/AuthDialog";
+import { SearchSuggestions } from "@/components/layout/SearchSuggestions";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 
 export function Navbar() {
@@ -18,12 +19,16 @@ export function Navbar() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
 
+  const closeSearch = () => {
+    setSearchOpen(false);
+    setMobileMenuOpen(false);
+  };
+
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (searchQuery.trim()) {
       router.push(`/products?search=${encodeURIComponent(searchQuery.trim())}`);
-      setSearchOpen(false);
-      setMobileMenuOpen(false);
+      closeSearch();
     }
   };
 
@@ -32,7 +37,8 @@ export function Navbar() {
       <header className="sticky top-0 z-40 w-full border-b border-zinc-200 bg-white/95 backdrop-blur-md dark:border-zinc-800 dark:bg-zinc-950/95 transition-all">
         {/* Top Announcement Bar */}
         <div className="bg-black text-white text-[10px] font-mono uppercase tracking-widest text-center py-1.5 px-4">
-          Free Express Delivery on orders above ₹1,999 • Official Wix Studio Powered Checkout
+          Free Express Delivery on orders above ₹1,999 • Official Wix Studio
+          Powered Checkout
         </div>
 
         {/* Main Navbar */}
@@ -117,7 +123,9 @@ export function Navbar() {
                 aria-label="Sign in"
               >
                 <User className="size-4 sm:size-5" />
-                <span className="hidden lg:inline-block text-xs font-mono tracking-wider">Sign In</span>
+                <span className="hidden lg:inline-block text-xs font-mono tracking-wider">
+                  Sign In
+                </span>
               </button>
             )}
 
@@ -131,7 +139,7 @@ export function Navbar() {
               <ShoppingBag className="size-4 sm:size-5" />
               {totalQuantity > 0 && (
                 <span className="absolute -top-1 -right-1 bg-black text-white text-[9px] font-mono font-bold size-4 rounded-full flex items-center justify-center dark:bg-white dark:text-black">
-                  {totalQuantity}
+                  {totalQuantity >= 10 ? "9+" : totalQuantity}
                 </span>
               )}
             </button>
@@ -141,12 +149,18 @@ export function Navbar() {
         {/* Expandable Search Input */}
         {searchOpen && (
           <div className="border-t border-zinc-200 bg-zinc-50 px-4 py-3 dark:border-zinc-800 dark:bg-zinc-900 animate-in fade-in slide-in-from-top-1 duration-200">
-            <form onSubmit={handleSearchSubmit} className="max-w-2xl mx-auto flex items-center gap-2">
+            <form
+              onSubmit={handleSearchSubmit}
+              className="max-w-2xl mx-auto flex items-center gap-2"
+            >
               <Search className="size-4 text-zinc-400 shrink-0" />
               <input
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") closeSearch();
+                }}
                 placeholder="Search products, colors, sizes, or collections..."
                 className="flex-1 bg-transparent border-0 text-sm focus:outline-none text-zinc-900 placeholder:text-zinc-400 dark:text-zinc-50"
                 autoFocus
@@ -159,13 +173,19 @@ export function Navbar() {
                 <X className="size-4" />
               </button>
             </form>
+
+            {/* Live suggestions: debounced react-query results appear while typing */}
+            <SearchSuggestions search={searchQuery} onNavigate={closeSearch} />
           </div>
         )}
       </header>
 
       {/* Mobile Drawer Menu */}
       <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
-        <SheetContent side="left" className="w-[85%] max-w-xs p-6 flex flex-col justify-between">
+        <SheetContent
+          side="left"
+          className="w-[85%] max-w-xs p-6 flex flex-col justify-between"
+        >
           <div className="space-y-6">
             <div className="flex items-center gap-2 pb-4 border-b border-zinc-200 dark:border-zinc-800">
               <span className="font-serif text-xl font-black uppercase text-zinc-950 dark:text-zinc-50">

@@ -3,8 +3,9 @@
 import React from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { Package, ArrowRight, ExternalLink } from "lucide-react";
+import { Package } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
+import { SUPPORT_EMAIL } from "@/lib/constants";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
@@ -81,6 +82,16 @@ export function OrderHistory() {
               <div className="text-base font-semibold font-mono text-zinc-950 dark:text-zinc-50">
                 {order.total}
               </div>
+              <Link
+                href={`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(
+                  `Order #${order.number} help`,
+                )}&body=${encodeURIComponent(
+                  `I need help with order #${order.number}\n\nDescribe your issue`,
+                )}`}
+                className="mt-1.5 inline-block text-[11px] font-mono uppercase tracking-wider text-zinc-400 underline underline-offset-4 transition-colors hover:text-zinc-900 dark:hover:text-zinc-100"
+              >
+                Need help?
+              </Link>
             </div>
           </div>
 

@@ -7,6 +7,7 @@ import { OptionSelector } from "./OptionSelector";
 import { ProductActions } from "./ProductActions";
 import { ProductAccordion } from "./ProductAccordion";
 import { Badge } from "@/components/ui/badge";
+import { IMAGE_PLACEHOLDER } from "@/lib/wixMedia";
 
 export function ProductDetailClient({ product }: { product: NormalizedProduct }) {
   // Initialize default selected choices with the first choice of each option
@@ -45,7 +46,9 @@ export function ProductDetailClient({ product }: { product: NormalizedProduct })
     return product.options.every((opt) => Boolean(selectedChoices[opt.name]));
   }, [product.options, selectedChoices]);
 
-  // Find active color media if available
+  // Find active color media if available. Only a color swatch with its own
+  // gallery narrows the stage — falling back to the single variant image
+  // collapsed every product to one view and hid the gallery controls.
   const activeColorMedia: string[] | undefined = useMemo(() => {
     const colorOpt = product.options.find(
       (opt) => opt.name.toLowerCase() === "color" || opt.renderType === "SWATCH_CHOICES"
@@ -58,12 +61,14 @@ export function ProductDetailClient({ product }: { product: NormalizedProduct })
       }
     }
 
-    if (selectedVariant?.mediaUrl) {
+    // Products without any catalog media fall back to the variant image.
+    const hasCatalogMedia = product.media.some((src) => src !== IMAGE_PLACEHOLDER);
+    if (!hasCatalogMedia && selectedVariant?.mediaUrl) {
       return [selectedVariant.mediaUrl];
     }
 
     return undefined;
-  }, [product.options, selectedChoices, selectedVariant]);
+  }, [product.options, product.media, selectedChoices, selectedVariant]);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 lg:py-16">
@@ -83,7 +88,7 @@ export function ProductDetailClient({ product }: { product: NormalizedProduct })
             <div className="flex items-center gap-2">
               {product.ribbon && (
                 <Badge variant="default" className="text-[10px] font-mono tracking-widest">
-                  {typeof product.ribbon === "string" ? product.ribbon : (product.ribbon as any)?.name}
+                  {product.ribbon}
                 </Badge>
               )}
               {product.price.onSale && (
@@ -113,6 +118,7 @@ export function ProductDetailClient({ product }: { product: NormalizedProduct })
             <ProductActions
               product={product}
               selectedVariant={selectedVariant}
+              selectedChoices={selectedChoices}
               allOptionsSelected={allOptionsSelected}
             />
           </div>

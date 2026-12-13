@@ -1,6 +1,6 @@
 import React from "react";
 import Link from "next/link";
-import { fetchProducts, fetchCategories } from "@/lib/wixProducts";
+import { fetchProducts, fetchCategories, fetchCategoryById, fetchCategoryBySlug } from "@/lib/wixProducts";
 import { ProductGrid } from "@/components/product/ProductGrid";
 import { cn } from "@/lib/utils";
 
@@ -25,7 +25,10 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
     }),
   ]);
 
-  const activeCategoryObj = categories.find((c) => c.id === currentCategory);
+  let activeCategoryObj = categories.find((c) => c.id === currentCategory || c.slug === currentCategory);
+  if (!activeCategoryObj && currentCategory !== "all" && !searchQuery) {
+    activeCategoryObj = (await fetchCategoryById(currentCategory)) || (await fetchCategoryBySlug(currentCategory)) || undefined;
+  }
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 lg:py-16">

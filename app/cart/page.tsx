@@ -13,6 +13,9 @@ export default function CartPage() {
     totalQuantity,
     subtotal,
     isLoading,
+    isFetching,
+    isSyncingQuantity,
+    stockAlerts,
     updateQuantity,
     removeItem,
     checkout,
@@ -115,6 +118,23 @@ export default function CartPage() {
                 <div className="mt-2 text-xs font-mono text-zinc-600 dark:text-zinc-400">
                   Unit Price: {item.price.formattedAmount}
                 </div>
+
+                {(() => {
+                  const available =
+                    stockAlerts[item.id] ?? item.quantityAvailable;
+                  const showAlert =
+                    available !== undefined &&
+                    available > 0 &&
+                    (available < 5 ||
+                      stockAlerts[item.id] !== undefined ||
+                      item.quantity >= available);
+                  if (!showAlert) return null;
+                  return (
+                    <p className="mt-1.5 text-[11px] font-mono uppercase tracking-wider text-amber-600 dark:text-amber-400">
+                      Only {available} are left
+                    </p>
+                  );
+                })()}
               </div>
 
               {/* Quantity Controls & Total */}
@@ -123,8 +143,13 @@ export default function CartPage() {
                 <div className="inline-flex items-center border border-zinc-200 dark:border-zinc-800">
                   <button
                     type="button"
-                    onClick={() => updateQuantity({ lineItemId: item.id, quantity: item.quantity - 1 })}
-                    className="size-8 flex items-center justify-center text-zinc-600 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                    onClick={() => {
+                      if (item.quantity <= 1) return;
+                      updateQuantity({ lineItemId: item.id, quantity: item.quantity - 1 });
+                    }}
+                    disabled={item.quantity <= 1}
+                    aria-label="Decrease quantity"
+                    className="size-8 flex items-center justify-center text-zinc-600 hover:bg-zinc-100 disabled:opacity-40 disabled:cursor-not-allowed dark:hover:bg-zinc-800"
                   >
                     <Minus className="size-3" />
                   </button>
@@ -134,7 +159,12 @@ export default function CartPage() {
                   <button
                     type="button"
                     onClick={() => updateQuantity({ lineItemId: item.id, quantity: item.quantity + 1 })}
-                    className="size-8 flex items-center justify-center text-zinc-600 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                    disabled={
+                      stockAlerts[item.id] !== undefined &&
+                      item.quantity >= stockAlerts[item.id]
+                    }
+                    aria-label="Increase quantity"
+                    className="size-8 flex items-center justify-center text-zinc-600 hover:bg-zinc-100 disabled:opacity-40 disabled:cursor-not-allowed dark:hover:bg-zinc-800"
                   >
                     <Plus className="size-3" />
                   </button>
@@ -190,7 +220,7 @@ export default function CartPage() {
 
             <Button
               onClick={checkout}
-              disabled={isCheckingOut}
+              disabled={isCheckingOut || isFetching || isSyncingQuantity || !totalQuantity}
               className="w-full h-12 rounded-none bg-black text-white hover:bg-zinc-800 text-xs font-mono uppercase tracking-widest flex items-center justify-center gap-2 dark:bg-white dark:text-black"
             >
               <span>{isCheckingOut ? "Connecting to Wix..." : "Proceed to Checkout"}</span>

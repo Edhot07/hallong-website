@@ -5,10 +5,11 @@ import Image from "next/image";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
-import { Camera, Loader2, Check } from "lucide-react";
+import { Camera, Loader2 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { getErrorMessage } from "@/lib/utils";
 import { toast } from "sonner";
 
 const profileSchema = z.object({
@@ -62,9 +63,9 @@ export function ProfileForm() {
       setPhotoUrl(data.url);
       await updateProfile({ photoUrl: data.url });
       toast.success("Profile photo updated");
-    } catch (err: any) {
+    } catch (err) {
       console.error("Photo upload error:", err);
-      toast.error(err.message || "Failed to upload image");
+      toast.error(getErrorMessage(err, "Failed to upload image"));
     } finally {
       setIsUploadingPhoto(false);
     }
@@ -79,7 +80,7 @@ export function ProfileForm() {
         phone: values.phone,
         photoUrl,
       });
-    } catch (e) {
+    } catch {
       // toast in useAuth
     }
   };

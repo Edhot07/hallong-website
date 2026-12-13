@@ -1,20 +1,28 @@
 import React from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { ArrowRight, ShieldCheck, Truck, Sparkles, RefreshCw } from "lucide-react";
-import { fetchProducts, fetchCategories } from "@/lib/wixProducts";
+import {
+  ArrowRight,
+  ShieldCheck,
+  Truck,
+  Sparkles,
+  RefreshCw,
+} from "lucide-react";
+import {
+  fetchProducts,
+  fetchCategories,
+  fetchCategoryBySlug,
+} from "@/lib/wixProducts";
 import { ProductGrid } from "@/components/product/ProductGrid";
 import { Button } from "@/components/ui/button";
+import { getWixImageUrl } from "@/lib/wixMedia";
 
 export default async function HomePage() {
-  const [{ products }, categories] = await Promise.all([
+  const [{ products }, categories, featuredCategory] = await Promise.all([
     fetchProducts({ limit: 8 }),
     fetchCategories(),
+    fetchCategoryBySlug("feature-products"),
   ]);
-
-  const featuredCategory = categories.find((c) =>
-    c.name.toLowerCase().includes("feature") || c.slug.includes("feature")
-  );
 
   let featuredProducts = products.slice(0, 4);
   if (featuredCategory) {
@@ -47,7 +55,9 @@ export default async function HomePage() {
           </h1>
 
           <p className="mt-6 text-sm sm:text-base text-zinc-600 max-w-xl leading-relaxed dark:text-zinc-400">
-            Designed for the deliberate dresser. Monochromatic palettes, precise tailoring, and premium sustainable textiles crafted in limited release.
+            Designed for the deliberate dresser. Monochromatic palettes, precise
+            tailoring, and premium sustainable textiles crafted in limited
+            release.
           </p>
 
           <div className="mt-8 flex flex-wrap gap-4">
@@ -95,7 +105,8 @@ export default async function HomePage() {
                 href={`/products?category=${cat.id}`}
                 className="px-3.5 py-1.5 text-xs font-mono uppercase tracking-wider border border-zinc-200 bg-white text-zinc-700 hover:border-black shrink-0 transition-colors dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300 dark:hover:border-white"
               >
-                {cat.name} {cat.numberOfProducts ? `(${cat.numberOfProducts})` : ""}
+                {cat.name}{" "}
+                {cat.numberOfProducts ? `(${cat.numberOfProducts})` : ""}
               </Link>
             ))}
           </div>
@@ -137,7 +148,10 @@ export default async function HomePage() {
                 Crafted to outlast seasons and trends.
               </h2>
               <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">
-                Hallöng rejects disposable fashion. Every seam, cut, and pigment is chosen to elevate the everyday silhouette with structural integrity and tactile richness. Each garment connects seamlessly into a timeless modular uniform.
+                Hallöng rejects disposable fashion. Every seam, cut, and pigment
+                is chosen to elevate the everyday silhouette with structural
+                integrity and tactile richness. Each garment connects seamlessly
+                into a timeless modular uniform.
               </p>
               <div className="pt-2">
                 <Button
@@ -153,7 +167,8 @@ export default async function HomePage() {
             <div className="lg:col-span-7 grid grid-cols-2 gap-4">
               <div className="relative aspect-4/5 bg-zinc-100 border border-zinc-200 overflow-hidden dark:bg-zinc-900 dark:border-zinc-800">
                 <Image
-                  src={products[0]?.media[0] || "/placeholder-product.svg"}
+                  loading="eager"
+                  src={getWixImageUrl(products[0]?.media[0])}
                   alt="Editorial Lookbook 1"
                   fill
                   sizes="400px"
@@ -162,7 +177,10 @@ export default async function HomePage() {
               </div>
               <div className="relative aspect-4/5 bg-zinc-100 border border-zinc-200 overflow-hidden mt-8 dark:bg-zinc-900 dark:border-zinc-800">
                 <Image
-                  src={products[1]?.media[0] || products[0]?.media[1] || "/placeholder-product.svg"}
+                  loading="eager"
+                  src={getWixImageUrl(
+                    products[1]?.media[0] || products[0]?.media[1],
+                  )}
                   alt="Editorial Lookbook 2"
                   fill
                   sizes="400px"
@@ -201,7 +219,8 @@ export default async function HomePage() {
                   Wix Studio Checkout
                 </h4>
                 <p className="text-xs text-zinc-500 mt-1">
-                  Bank-grade encrypted payments via credit cards, UPI, and global gateways.
+                  Bank-grade encrypted payments via credit cards, UPI, and
+                  global gateways.
                 </p>
               </div>
             </div>
@@ -213,7 +232,8 @@ export default async function HomePage() {
                   Complimentary Delivery
                 </h4>
                 <p className="text-xs text-zinc-500 mt-1">
-                  Free express shipping across India on all eligible orders over ₹1,999.
+                  Free express shipping across India on all eligible orders over
+                  ₹1,999.
                 </p>
               </div>
             </div>
@@ -225,7 +245,8 @@ export default async function HomePage() {
                   Bespoke Materials
                 </h4>
                 <p className="text-xs text-zinc-500 mt-1">
-                  Custom-woven heavyweight cottons and tactile weather-resistant weaves.
+                  Custom-woven heavyweight cottons and tactile weather-resistant
+                  weaves.
                 </p>
               </div>
             </div>
@@ -237,7 +258,8 @@ export default async function HomePage() {
                   14-Day Exchanges
                 </h4>
                 <p className="text-xs text-zinc-500 mt-1">
-                  Effortless size swaps and returns on all unworn items with original tags.
+                  Effortless size swaps and returns on all unworn items with
+                  original tags.
                 </p>
               </div>
             </div>
