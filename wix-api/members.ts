@@ -15,26 +15,26 @@ export const getLoggedInMember = cache(
       });
 
       const m = res.member;
-      if (!m || !m._id) return null;
+      if (!m || !m._id) {
+        console.warn("getCurrentMember returned no member", { res });
+        return null;
+      }
 
       const addresses: MemberAddress[] = (m.contact?.addresses || []).map(
-        (addr: any) => ({
-          id: addr._id || addr.id,
+        (addr) => ({
+          id: addr._id || undefined,
           addressLine:
-            addr.street?.name ||
-            addr.address?.addressLine1 ||
             addr.addressLine ||
+            [addr.streetAddress?.number, addr.streetAddress?.name]
+              .filter(Boolean)
+              .join(" ") ||
             "",
-          addressLine2:
-            addr.street?.apt ||
-            addr.address?.addressLine2 ||
-            addr.addressLine2 ||
-            "",
-          city: addr.city || addr.address?.city || "",
-          subdivision: addr.subdivision || addr.address?.subdivision || "",
-          postalCode: addr.postalCode || addr.address?.postalCode || "",
-          country: addr.country || addr.address?.country || "IN",
-        })
+          addressLine2: addr.addressLine2 || "",
+          city: addr.city || "",
+          subdivision: addr.subdivision || "",
+          postalCode: addr.postalCode || "",
+          country: addr.country || "IN",
+        }),
       );
 
       return {
@@ -43,57 +43,80 @@ export const getLoggedInMember = cache(
         nickname: m.profile?.nickname || "",
         firstName: m.contact?.firstName || m.profile?.nickname || "",
         lastName: m.contact?.lastName || "",
-        phone: m.contact?.phones?.[0] || "",
+        phones: m.contact?.phones || [],
         photoUrl: m.profile?.photo?.url
           ? getWixImageUrl(m.profile.photo.url, 200, 200)
           : undefined,
         addresses,
+        contactId: m.contactId || "",
       };
-    } catch {
+    } catch (error) {
+      console.error("getLoggedInMember failed:", error);
       return null;
     }
-  }
+  },
 );
 
 export interface UpdateMemberProfileValues {
   nickname?: string;
   firstName?: string;
   lastName?: string;
-  phone?: string;
+  phones?: string[];
   photoUrl?: string;
 }
+
+type UpdateMemberPayload = Parameters<WixClient["members"]["updateMember"]>[1];
 
 export async function updateMemberInfo(
   wixClient: WixClient,
   memberId: string,
-  { nickname, firstName, lastName, phone, photoUrl }: UpdateMemberProfileValues
+  {
+    nickname,
+    firstName,
+    lastName,
+    phones,
+    photoUrl,
+  }: UpdateMemberProfileValues,
 ) {
-  return wixClient.members.updateMember(memberId, {
-    profile: {
+  // Only attach the sections that were actually provided so partial saves
+  // (e.g. photo-only) never send empty objects that could clear other fields.
+  const payload: UpdateMemberPayload = {};
+  if (nickname !== undefined || photoUrl !== undefined) {
+    payload.profile = {
       nickname,
       photo: photoUrl ? { url: photoUrl } : undefined,
-    },
-    contact: {
+    };
+  }
+  if (
+    firstName !== undefined ||
+    lastName !== undefined ||
+    phones !== undefined
+  ) {
+    payload.contact = {
       firstName,
       lastName,
-      phones: phone ? [phone] : undefined,
-    },
-  } as any);
+      phones,
+    };
+  }
+  return wixClient.members.updateMember(memberId, payload);
 }
+
+// Wix address `_id` must be a GUID. Existing addresses carry one; new ones
+// don't — Wix assigns the GUID, so sending a client-made id fails validation.
+const ADDRESS_GUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function updateMemberAddresses(
   wixClient: WixClient,
   memberId: string,
-  addresses: MemberAddress[]
+  addresses: MemberAddress[],
 ) {
   const wixAddresses = addresses.map((addr) => ({
-    _id: addr.id,
-    street: {
-      name: addr.addressLine,
-      apt: addr.addressLine2,
-    },
+    ...(addr.id && ADDRESS_GUID_RE.test(addr.id) ? { _id: addr.id } : {}),
+    addressLine: addr.addressLine,
+    ...(addr.addressLine2 ? { addressLine2: addr.addressLine2 } : {}),
     city: addr.city,
-    subdivision: addr.subdivision,
+    ...(addr.subdivision ? { subdivision: addr.subdivision } : {}),
     postalCode: addr.postalCode,
     country: addr.country || "IN",
   }));
@@ -102,5 +125,5 @@ export async function updateMemberAddresses(
     contact: {
       addresses: wixAddresses,
     },
-  } as any);
+  });
 }

@@ -34,7 +34,8 @@ export default function ProfilePage() {
           Member Sign In Required
         </h1>
         <p className="text-xs text-zinc-500 mb-6">
-          Sign in to access your personal details, saved shipping destinations, and bespoke order records.
+          Sign in to access your personal details, saved shipping destinations,
+          and bespoke order records.
         </p>
         <Button
           onClick={() => setAuthOpen(true)}
@@ -56,7 +57,7 @@ export default function ProfilePage() {
             Account Dashboard
           </span>
           <h1 className="text-2xl sm:text-3xl font-serif font-black uppercase tracking-tight text-zinc-950 dark:text-zinc-50 mt-1">
-            Hello, {member?.firstName || member?.nickname || "Member"}
+            Hello, {member?.nickname || member?.firstName || "Member"}
           </h1>
         </div>
 

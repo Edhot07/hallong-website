@@ -26,7 +26,7 @@ export interface ProductOption {
   id: string;
   name: string;
   key: string;
-  renderType: 'SWATCH_CHOICES' | 'TEXT_CHOICES' | string;
+  renderType: "SWATCH_CHOICES" | "TEXT_CHOICES" | string;
   choices: ProductChoice[];
 }
 
@@ -146,9 +146,10 @@ export interface MemberProfile {
   nickname?: string;
   firstName?: string;
   lastName?: string;
-  phone?: string;
+  phones?: string[];
   photoUrl?: string;
   addresses?: MemberAddress[];
+  contactId?: string;
 }
 
 export interface OrderLineItem {
@@ -156,8 +157,54 @@ export interface OrderLineItem {
   productName: string;
   quantity: number;
   imageUrl?: string;
+  /** Price paid per unit at checkout — historical, never the current catalog price. */
   price: string;
+  /** Catalog price before discounts at time of purchase; shown struck-through when higher than price. */
+  originalPrice?: string;
   options?: { name: string; value: string }[];
+  /** Wix catalog item id — used to link the line item to its product page. */
+  productId?: string;
+  /** Resolved product slug; falls back to productId when lookup fails. */
+  productSlug?: string;
+  /**
+   * Per-product delivery state derived from the order's fulfillments:
+   * PENDING = not yet fulfilled, PARTIAL = some units delivered,
+   * DELIVERED = every unit fulfilled.
+   */
+  fulfillmentStatus: "PENDING" | "PARTIAL" | "DELIVERED";
+  /** Shipment tracking for this product, when the fulfillment provides it. */
+  tracking?: {
+    number?: string;
+    link?: string;
+    provider?: string;
+    shippedOn?: string;
+  };
+}
+
+/** Delivery address captured at checkout. */
+export interface OrderAddress {
+  line1?: string;
+  line2?: string;
+  city?: string;
+  subdivision?: string;
+  postalCode?: string;
+  country?: string;
+}
+
+/** Contact person for the delivery. */
+export interface OrderContact {
+  name?: string;
+  email?: string;
+  phone?: string;
+}
+
+/** Price breakdown captured at checkout — historical values only. */
+export interface OrderPriceBreakdown {
+  subtotal?: string;
+  shipping?: string;
+  discount?: string;
+  tax?: string;
+  total?: string;
 }
 
 export interface OrderItem {
@@ -165,7 +212,33 @@ export interface OrderItem {
   number?: string;
   createdDate: string;
   total: string;
+  /** Order state: PENDING | APPROVED | REJECTED | CANCELED */
+  status: string;
   paymentStatus: string;
   fulfillmentStatus: string;
   lineItems: OrderLineItem[];
+  /** Price breakdown from the order (subtotal/shipping/discount/tax/total). */
+  priceBreakdown?: OrderPriceBreakdown;
+  /** Where the order is being delivered. */
+  deliveryAddress?: OrderAddress;
+  /** Who receives the order. */
+  deliveryContact?: OrderContact;
+  /** Shipping option chosen at checkout, e.g. "Standard". */
+  shippingMethod?: string;
+  /** Expected delivery time in free text, e.g. "3-5 business days". */
+  deliveryEstimate?: string;
+  /** Payment method label from the order's transactions, when available. */
+  paymentMethod?: string;
+  /** Sum of approved payments captured for this order. */
+  paidAmount?: string;
+}
+
+/** Client-submitted review payload. Identity fields (author name, contact
+ *  and moderation status) are derived by the Wix Reviews API. */
+export interface CreateReviewValues {
+  productId: string;
+  /** 1–5 stars. */
+  rating: number;
+  title: string;
+  comment: string;
 }

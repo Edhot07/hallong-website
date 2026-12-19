@@ -112,7 +112,7 @@ export function Navbar() {
               >
                 <User className="size-4 sm:size-5" />
                 <span className="hidden lg:inline-block text-xs font-mono tracking-wider">
-                  {member?.firstName || "Profile"}
+                  {member?.nickname || "Profile"}
                 </span>
               </Link>
             ) : (

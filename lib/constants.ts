@@ -16,3 +16,10 @@ export const EXCLUDED_CATEGORY_IDS = new Set([
 export const WIX_STORES_APP_ID_BACK_IN_NOTIFICATION =
   "1380b703-ce81-ff05-f115-39571d94dfcd";
 export const SUPPORT_EMAIL = "support@edhotstore.com";
+
+/**
+ * sessionStorage flag set right after checkout. Wix indexes new orders
+ * asynchronously, so the next orders fetch rechecks once after a short delay
+ * to make sure the just-placed order is included.
+ */
+export const FRESH_ORDER_RECHECK_KEY = "hallong:fresh-order-recheck";

@@ -6,9 +6,12 @@ import {
   cart,
   checkout,
   orders,
+  orderFulfillments,
+  orderTransactions,
   backInStockNotifications,
   recommendations,
 } from "@wix/ecom";
+import { reviews } from "@wix/reviews";
 import { members, authentication } from "@wix/members";
 import { redirects } from "@wix/redirects";
 import { env } from "@/env";
@@ -33,8 +36,11 @@ export function getWixClient(tokens?: Tokens | undefined) {
       cart,
       checkout,
       orders,
+      orderFulfillments,
+      orderTransactions,
       backInStockNotifications,
       recommendations,
+      reviews,
       members,
       auth: authentication,
       redirects,

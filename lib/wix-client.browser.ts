@@ -47,7 +47,7 @@ export function clearStoredWixTokens() {
 // (returns undefined without a document), so evaluating this at module load
 // is fine during SSR of client components.
 export const wixBrowserClient: WixClient = getWixClient(
-  getStoredWixTokens() ?? EMPTY_TOKENS
+  getStoredWixTokens() ?? EMPTY_TOKENS,
 );
 
 if (typeof document !== "undefined") {
@@ -97,7 +97,11 @@ export function ensureWixSession(): Promise<void> {
           setWixTokens(renewed);
           return;
         } catch {
-          // Refresh token rejected — fall back to a fresh visitor session.
+          // Renew failed — keep the existing member tokens. Replacing them
+          // with visitor tokens would silently downgrade the session and
+          // make every updateMember call fail with a 403.
+          wixBrowserClient.auth.setTokens(stored as Tokens);
+          return;
         }
       }
       const visitorTokens = await wixBrowserClient.auth.generateVisitorTokens();

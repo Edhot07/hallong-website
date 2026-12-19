@@ -2,6 +2,7 @@ import { cache } from "react";
 import { cookies } from "next/headers";
 import { createClient, ApiKeyStrategy, type Tokens } from "@wix/sdk";
 import { files } from "@wix/media";
+import { items as dataItems } from "@wix/data";
 import { getWixClient, EMPTY_TOKENS } from "./wix-client.base";
 import { createWixAuthClient } from "./wix-auth-client";
 import { WIX_SESSION_COOKIE } from "./constants";
@@ -79,6 +80,9 @@ export const getWixServerClient = cache(async () => {
 /**
  * Admin client authenticated with a Wix API key (server-side only).
  * Requires WIX_API_KEY and NEXT_PUBLIC_WIX_SITE_ID in the environment.
+ * Exposes `data.items` so server routes can read/write Wix Data collections
+ * (e.g. ProductReviews) with admin permissions — collection access never
+ * depends on browser-side OAuth scopes or permissive collection rules.
  */
 export const getWixAdminClient = cache(() => {
   const apiKey = env.WIX_API_KEY;
@@ -89,7 +93,7 @@ export const getWixAdminClient = cache(() => {
     );
   }
   return createClient({
-    modules: { files },
+    modules: { files, data: { items: dataItems } },
     auth: ApiKeyStrategy({ apiKey, siteId }),
   });
 });

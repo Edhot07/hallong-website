@@ -8,6 +8,7 @@ import {
   RelatedProducts,
   RelatedProductsSkeleton,
 } from "@/components/product/RelatedProducts";
+import { ReviewsSection } from "@/components/product/ReviewsSection";
 
 interface ProductPageProps {
   params: Promise<{
@@ -54,6 +55,7 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
       <Suspense fallback={<RelatedProductsSkeleton />}>
         <RelatedProducts productId={product.id} />
       </Suspense>
+      <ReviewsSection productId={product.id} />
     </>
   );
 }

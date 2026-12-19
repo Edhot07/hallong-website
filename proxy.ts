@@ -36,7 +36,8 @@ export async function proxy(request: NextRequest) {
         sessionTokens.refreshToken,
       );
     } catch {
-      sessionTokens = await wixClient.auth.generateVisitorTokens();
+      // Renew failed — keep the current tokens. Regenerating visitor tokens
+      // here would overwrite the member's session cookie and sign them out.
     }
   }
 

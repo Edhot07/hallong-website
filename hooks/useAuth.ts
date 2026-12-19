@@ -16,13 +16,14 @@ import {
   MEMBER_ORDERS_QUERY_KEY,
   memberOrdersKey,
 } from "@/lib/query-keys";
-import { WIX_OAUTH_DATA_COOKIE } from "@/lib/constants";
+import {
+  WIX_OAUTH_DATA_COOKIE,
+  FRESH_ORDER_RECHECK_KEY,
+} from "@/lib/constants";
 import { getErrorMessage } from "@/lib/utils";
 import type { MemberProfile, MemberAddress, OrderItem } from "@/types/product";
 import {
   getLoggedInMember,
-  updateMemberInfo,
-  updateMemberAddresses,
   type UpdateMemberProfileValues,
 } from "@/wix-api/members";
 import { getUserOrders } from "@/wix-api/orders";
@@ -47,7 +48,7 @@ export function useAuth() {
   } = useQuery<MemberProfile | null>({
     queryKey: CURRENT_MEMBER_QUERY_KEY,
     queryFn: async () => {
-      await ensureWixSession();
+      // await ensureWixSession();
       return getLoggedInMember(wixBrowserClient);
     },
   });
@@ -125,7 +126,7 @@ export function useAuth() {
       queryClient.invalidateQueries({ queryKey: CART_QUERY_KEY });
       if (data?.requiresVerification) {
         toast.success(
-          "Account created! Enter the 6-digit code we emailed you to finish."
+          "Account created! Enter the 6-digit code we emailed you to finish.",
         );
       } else {
         toast.success("Account created and logged in!");
@@ -159,7 +160,20 @@ export function useAuth() {
     mutationFn: async (values: UpdateMemberProfileValues) => {
       if (!member?.id) throw new Error("No authenticated member found");
       await ensureWixSession();
-      return updateMemberInfo(wixBrowserClient, member.id, values);
+      const res = await fetch("/api/member/profile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(values),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(
+          typeof data.error === "string"
+            ? data.error
+            : "Failed to save profile",
+        );
+      }
+      return data;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: CURRENT_MEMBER_QUERY_KEY });
@@ -175,7 +189,20 @@ export function useAuth() {
     mutationFn: async (addresses: MemberAddress[]) => {
       if (!member?.id) throw new Error("No authenticated member found");
       await ensureWixSession();
-      return updateMemberAddresses(wixBrowserClient, member.id, addresses);
+      const res = await fetch("/api/member/addresses", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ addresses }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(
+          typeof data.error === "string"
+            ? data.error
+            : "Failed to save address",
+        );
+      }
+      return data;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: CURRENT_MEMBER_QUERY_KEY });
@@ -189,15 +216,42 @@ export function useAuth() {
 
   const {
     data: orders,
+    error: ordersError,
     isLoading: isLoadingOrders,
+    isError: isOrdersError,
     refetch: refetchOrders,
   } = useQuery<OrderItem[]>({
-    queryKey: memberOrdersKey(member?.id),
+    queryKey: memberOrdersKey(member?.id, member?.contactId),
     queryFn: async () => {
-      await ensureWixSession();
-      return getUserOrders(wixBrowserClient, member?.id || "");
+      // await ensureWixSession();
+      const fetchOrders = () =>
+        getUserOrders(wixBrowserClient, {
+          memberId: member?.id,
+          contactId: member?.contactId,
+          email: member?.email,
+        });
+
+      // Wix indexes new orders asynchronously. Right after checkout a flag
+      // is set so this fetch rechecks once after a short delay — otherwise
+      // the just-placed order can be missing until a manual refresh.
+      const recheck =
+        typeof window !== "undefined" &&
+        sessionStorage.getItem(FRESH_ORDER_RECHECK_KEY) === "1";
+      if (recheck) {
+        sessionStorage.removeItem(FRESH_ORDER_RECHECK_KEY);
+      }
+
+      const first = await fetchOrders();
+      if (!recheck) return first;
+
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+      return fetchOrders();
     },
     enabled: Boolean(member?.id),
+    retry: false,
+    // Always refetch when the orders page mounts or the window regains
+    // focus — cached lists must never hide an order placed in this session.
+    staleTime: 0,
   });
 
   return {
@@ -218,6 +272,8 @@ export function useAuth() {
     updateAddresses: updateAddressesMutation.mutateAsync,
     isUpdatingAddresses: updateAddressesMutation.isPending,
     orders: orders || [],
+    ordersError: ordersError instanceof Error ? ordersError.message : null,
+    isOrdersError,
     isLoadingOrders,
     refetchOrders,
     logout: logoutWix,

@@ -370,7 +370,7 @@ export function useCart() {
   const buyNow = async (values: GetCheckoutUrlForProductValues) => {
     try {
       setIsBuyingNow(true);
-      await ensureWixSession();
+      // await ensureWixSession();
       const checkoutUrl = await getCheckoutUrlForProduct(
         wixBrowserClient,
         values,
