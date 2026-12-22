@@ -11,6 +11,7 @@ import {
   isRenderableImageSrc,
   isWixVideoSrc,
 } from "@/lib/wixMedia";
+import WixImage from "../WixImage";
 
 export function ProductGallery({
   media,
@@ -69,7 +70,8 @@ export function ProductGallery({
   return (
     <div className="flex flex-col lg:flex-row-reverse gap-4">
       {/* Main Image Stage */}
-      <div className="relative aspect-3/4 w-full bg-zinc-100 border border-zinc-200 overflow-hidden dark:bg-zinc-900 dark:border-zinc-800">
+      {/* <div className="relative aspect-3/4 w-full bg-zinc-100 border border-zinc-200 overflow-hidden dark:bg-zinc-900 dark:border-zinc-800"> */}
+      <div className="relative aspect-square w-full bg-zinc-100 border border-zinc-200 overflow-hidden dark:bg-zinc-900 dark:border-zinc-800">
         {showVideo ? (
           <video
             key={selectedIndex}
@@ -91,15 +93,24 @@ export function ProductGallery({
             ))}
           </video>
         ) : (
-          <Image
-            loading="eager"
-            src={
+          // <Image
+          //   loading="eager"
+          //   src={
+          //     isRenderableImageSrc(activeItem) ? activeItem : IMAGE_PLACEHOLDER
+          //   }
+          //   alt="Product stage view"
+          //   fill
+          //   priority
+          //   sizes="(max-width: 1024px) 100vw, 50vw"
+          //   className="object-cover transition-opacity duration-300"
+          // />
+          <WixImage
+            mediaIdentifier={
               isRenderableImageSrc(activeItem) ? activeItem : IMAGE_PLACEHOLDER
             }
             alt="Product stage view"
-            fill
-            priority
-            sizes="(max-width: 1024px) 100vw, 50vw"
+            width={1000}
+            height={1000}
             className="object-cover transition-opacity duration-300"
           />
         )}

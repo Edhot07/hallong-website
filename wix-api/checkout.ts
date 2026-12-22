@@ -1,9 +1,46 @@
 import { env } from "@/env";
 import { WIX_STORES_APP_ID } from "@/lib/constants";
 import type { WixClient } from "@/lib/wix-client.base";
+import type { MemberAddress } from "@/types/product";
+import type { MemberAddressRecord } from "@/types/address";
 
 const BASE_URL = env.NEXT_PUBLIC_BASE_URL.replace(/\/$/, "");
 const THANK_YOU_PAGE_URL = `${BASE_URL}/thank-you`;
+
+/** Maps a saved-address view model onto the checkout MemberAddress shape. */
+export function recordToCheckoutAddress(record: MemberAddressRecord): MemberAddress {
+  return {
+    id: record._id,
+    addressLine: record.addressLine1,
+    addressLine2: record.addressLine2 || "",
+    city: record.city,
+    subdivision: record.state || "",
+    postalCode: record.postalCode,
+    country: record.country || "IN",
+  };
+}
+
+/**
+ * Maps the member's saved default address (first entry in their address
+ * list) onto the Wix checkout Address shape so the hosted checkout page
+ * shows it pre-filled in the shipping step.
+ */
+function toWixShippingAddress(addr: MemberAddress) {
+  return {
+    addressLine1: addr.addressLine || "",
+    addressLine2: addr.addressLine2 || undefined,
+    city: addr.city || undefined,
+    subdivision: addr.subdivision || undefined,
+    postalCode: addr.postalCode || undefined,
+    country: addr.country || "IN",
+  };
+}
+
+function getShippingAddress(defaultAddress?: MemberAddress) {
+  return defaultAddress?.addressLine?.trim()
+    ? toWixShippingAddress(defaultAddress)
+    : undefined;
+}
 
 /**
  * Where abandoned or interrupted checkout flows return the buyer — the page
@@ -39,19 +76,37 @@ async function createCheckoutRedirectUrl(
 }
 
 export async function getCheckoutUrlForCurrentCart(
-  wixClient: WixClient
+  wixClient: WixClient,
+  defaultAddress?: MemberAddress
 ): Promise<string> {
-  const checkoutRes = await wixClient.currentCart.createCheckoutFromCurrentCart(
-    {
-      channelType: "WEB",
-    }
-  );
+  const shippingAddress = getShippingAddress(defaultAddress);
 
-  if (!checkoutRes.checkoutId) {
+  let checkoutId: string | undefined;
+  if (shippingAddress) {
+    try {
+      const res = await wixClient.currentCart.createCheckoutFromCurrentCart({
+        channelType: "WEB",
+        shippingAddress,
+      });
+      checkoutId = res.checkoutId;
+    } catch {
+      // Address prefill is best-effort — fall through and create the
+      // checkout without it rather than blocking the purchase.
+    }
+  }
+
+  if (!checkoutId) {
+    const res = await wixClient.currentCart.createCheckoutFromCurrentCart({
+      channelType: "WEB",
+    });
+    checkoutId = res.checkoutId;
+  }
+
+  if (!checkoutId) {
     throw new Error("Unable to create checkout session");
   }
 
-  return createCheckoutRedirectUrl(wixClient, checkoutRes.checkoutId);
+  return createCheckoutRedirectUrl(wixClient, checkoutId);
 }
 
 export interface GetCheckoutUrlForProductValues {
@@ -59,11 +114,18 @@ export interface GetCheckoutUrlForProductValues {
   variantId?: string;
   selectedOptions?: Record<string, string>;
   quantity?: number;
+  defaultAddress?: MemberAddress;
 }
 
 export async function getCheckoutUrlForProduct(
   wixClient: WixClient,
-  { productId, variantId, selectedOptions, quantity = 1 }: GetCheckoutUrlForProductValues
+  {
+    productId,
+    variantId,
+    selectedOptions,
+    quantity = 1,
+    defaultAddress,
+  }: GetCheckoutUrlForProductValues
 ): Promise<string> {
   const lineItemOptions: Record<string, any> = {};
   if (variantId) {
@@ -72,8 +134,9 @@ export async function getCheckoutUrlForProduct(
     lineItemOptions.options = selectedOptions;
   }
 
-  const res = await wixClient.checkout.createCheckout({
-    channelType: "WEB",
+  const shippingAddress = getShippingAddress(defaultAddress);
+  const baseRequest = {
+    channelType: "WEB" as const,
     lineItems: [
       {
         catalogReference: {
@@ -85,9 +148,27 @@ export async function getCheckoutUrlForProduct(
         quantity,
       },
     ],
-  });
+  };
 
-  const checkoutId = (res as any)._id || (res as any).checkoutId;
+  let res: any;
+  try {
+    res = shippingAddress
+      ? await wixClient.checkout.createCheckout({
+          ...baseRequest,
+          checkoutInfo: {
+            shippingInfo: {
+              shippingDestination: { address: shippingAddress },
+            },
+          },
+        })
+      : await wixClient.checkout.createCheckout(baseRequest);
+  } catch (err) {
+    if (!shippingAddress) throw err;
+    // Prefill is best-effort — retry without it rather than blocking Buy Now.
+    res = await wixClient.checkout.createCheckout(baseRequest);
+  }
+
+  const checkoutId = res._id || res.checkoutId;
   if (!checkoutId) {
     throw new Error("Failed to initialize direct checkout");
   }

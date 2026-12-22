@@ -2,12 +2,16 @@
 
 import React from "react";
 import { useQuery } from "@tanstack/react-query";
+import { media as wixMedia } from "@wix/sdk";
+import { reviews } from "@wix/reviews";
 import { AlertTriangle, RefreshCw, Star } from "lucide-react";
 import { wixBrowserClient } from "@/lib/wix-client.browser";
-import { productReviewsKey } from "@/lib/query-keys";
+import { productReviewsKey, SITE_PROPS_QUERY_KEY } from "@/lib/query-keys";
 import { getProductReviews, type ProductReviewsResult } from "@/wix-api/review";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
+import { BrandMark } from "@/components/brand/BrandLogo";
+import WixImage from "@/components/WixImage";
 import { cn } from "@/lib/utils";
 
 const DATE_FORMAT: Intl.DateTimeFormatOptions = {
@@ -41,11 +45,86 @@ interface ReviewsSectionProps {
   productId: string;
 }
 
+interface SitePropsResult {
+  siteDisplayName: string | null;
+  businessName: string | null;
+}
+
+const FALLBACK_REPLY_NAME = "Hallöng Studio";
+
+function reviewImageUrl(image: string): string {
+  try {
+    return wixMedia.getImageUrl(image).url;
+  } catch {
+    return image;
+  }
+}
+
+function reviewVideoUrl(video: string): string {
+  try {
+    return wixMedia.getVideoUrl(video).url;
+  } catch {
+    return video;
+  }
+}
+
+function ReviewMedia({ media }: { media: reviews.Media }) {
+  if (media.image) {
+    const src = reviewImageUrl(media.image);
+    return (
+      <a
+        href={src}
+        target="_blank"
+        rel="noreferrer"
+        className="block border border-zinc-200 dark:border-zinc-800"
+      >
+        <WixImage
+          mediaIdentifier={media.image}
+          scaleToFill={false}
+          alt="Customer photo"
+          className="max-h-40 max-w-40 object-contain"
+        />
+      </a>
+    );
+  }
+
+  if (media.video) {
+    return (
+      <video
+        controls
+        preload="metadata"
+        className="max-h-40 max-w-40 border border-zinc-200 dark:border-zinc-800"
+      >
+        <source src={reviewVideoUrl(media.video)} type="video/mp4" />
+      </video>
+    );
+  }
+
+  return null;
+}
+
 export function ReviewsSection({ productId }: ReviewsSectionProps) {
   const { data, status, refetch, isFetching } = useQuery<ProductReviewsResult>({
     queryKey: productReviewsKey(productId),
     queryFn: () => getProductReviews(wixBrowserClient, productId),
     staleTime: 60_000,
+  });
+
+  const hasReply = Boolean(
+    data?.items.some((review) => review.reply?.message),
+  );
+
+  const { data: siteProps } = useQuery<SitePropsResult>({
+    queryKey: SITE_PROPS_QUERY_KEY,
+    queryFn: async () => {
+      const res = await fetch("/api/site-props");
+      if (!res.ok) {
+        return { siteDisplayName: null, businessName: null };
+      }
+      return (await res.json()) as SitePropsResult;
+    },
+    staleTime: 60 * 60 * 1000,
+    enabled: hasReply,
   });
 
   return (
@@ -117,6 +196,10 @@ export function ReviewsSection({ productId }: ReviewsSectionProps) {
             {data.items.map((review) => {
               const rating = review.content?.rating ?? 0;
               const date = review.reviewDate ?? review._createdDate;
+              const replyName =
+                siteProps?.businessName ||
+                siteProps?.siteDisplayName ||
+                FALLBACK_REPLY_NAME;
               return (
                 <article
                   key={review._id}
@@ -151,12 +234,26 @@ export function ReviewsSection({ productId }: ReviewsSectionProps) {
                     </p>
                   )}
 
+                  {Boolean(review.content?.media?.length) && (
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {review.content?.media?.map((item, index) => (
+                        <ReviewMedia
+                          key={`${item.image ?? item.video ?? "media"}-${index}`}
+                          media={item}
+                        />
+                      ))}
+                    </div>
+                  )}
+
                   {review.reply?.message && (
                     <div className="mt-4 max-w-2xl border-l-2 border-zinc-200 pl-4 dark:border-zinc-800">
-                      <p className="font-mono text-[10px] uppercase tracking-widest text-zinc-400">
-                        Hallöng Studio reply
-                      </p>
-                      <p className="mt-1 whitespace-pre-line text-sm text-zinc-600 dark:text-zinc-400">
+                      <div className="flex items-center gap-2">
+                        <BrandMark />
+                        <p className="font-mono text-[10px] uppercase tracking-widest text-zinc-400">
+                          {replyName} reply
+                        </p>
+                      </div>
+                      <p className="mt-1.5 whitespace-pre-line text-sm text-zinc-600 dark:text-zinc-400">
                         {review.reply.message}
                       </p>
                     </div>

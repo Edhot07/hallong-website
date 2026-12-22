@@ -148,7 +148,6 @@ export interface MemberProfile {
   lastName?: string;
   phones?: string[];
   photoUrl?: string;
-  addresses?: MemberAddress[];
   contactId?: string;
 }
 
@@ -241,4 +240,10 @@ export interface CreateReviewValues {
   rating: number;
   title: string;
   comment: string;
+  media?: ReviewMediaValue[];
+}
+
+export interface ReviewMediaValue {
+  url: string;
+  type: "image" | "video";
 }

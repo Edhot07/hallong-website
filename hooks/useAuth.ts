@@ -21,7 +21,7 @@ import {
   FRESH_ORDER_RECHECK_KEY,
 } from "@/lib/constants";
 import { getErrorMessage } from "@/lib/utils";
-import type { MemberProfile, MemberAddress, OrderItem } from "@/types/product";
+import type { MemberProfile, OrderItem } from "@/types/product";
 import {
   getLoggedInMember,
   type UpdateMemberProfileValues,
@@ -185,35 +185,6 @@ export function useAuth() {
     },
   });
 
-  const updateAddressesMutation = useMutation({
-    mutationFn: async (addresses: MemberAddress[]) => {
-      if (!member?.id) throw new Error("No authenticated member found");
-      await ensureWixSession();
-      const res = await fetch("/api/member/addresses", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ addresses }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(
-          typeof data.error === "string"
-            ? data.error
-            : "Failed to save address",
-        );
-      }
-      return data;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: CURRENT_MEMBER_QUERY_KEY });
-      toast.success("Addresses updated successfully");
-    },
-    onError: (err) => {
-      console.error("Update addresses error:", err);
-      toast.error(getErrorMessage(err, "Failed to update addresses"));
-    },
-  });
-
   const {
     data: orders,
     error: ordersError,
@@ -269,8 +240,6 @@ export function useAuth() {
     isVerifyingEmail: verifyEmailMutation.isPending,
     updateProfile: updateProfileMutation.mutateAsync,
     isUpdatingProfile: updateProfileMutation.isPending,
-    updateAddresses: updateAddressesMutation.mutateAsync,
-    isUpdatingAddresses: updateAddressesMutation.isPending,
     orders: orders || [],
     ordersError: ordersError instanceof Error ? ordersError.message : null,
     isOrdersError,

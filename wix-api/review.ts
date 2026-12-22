@@ -13,7 +13,7 @@ const NAMESPACE = "stores";
  */
 export async function CreateProductReview(
   wixClient: WixClient,
-  { productId, rating, title, comment }: CreateReviewValues,
+  { productId, rating, title, comment, media }: CreateReviewValues,
 ) {
   const member = await getLoggedInMember(wixClient);
 
@@ -46,7 +46,18 @@ export async function CreateProductReview(
       entityId: productId,
       namespace: NAMESPACE,
       // Wix requires the review text in `content.body`.
-      content: { title, body: comment, rating },
+      content: {
+        title,
+        body: comment,
+        rating,
+        ...(media && media.length > 0
+          ? {
+              media: media.map(({ url, type }) =>
+                type === "video" ? { video: url } : { image: url },
+              ),
+            }
+          : {}),
+      },
     });
   } catch (error) {
     console.error("createReview failed:", error);

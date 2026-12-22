@@ -9,6 +9,7 @@ import { ClearCartOnMount } from "@/components/checkout/ClearCartOnMount";
 import { getWixServerClient } from "@/lib/wix-server-client";
 import { getLoggedInMember } from "@/wix-api/members";
 import { getOrderSummary } from "@/wix-api/orders";
+import { redirect } from "next/navigation";
 
 export const metadata: Metadata = {
   title: "Order Confirmed",
@@ -28,6 +29,10 @@ export default async function ThankYouPage({
     orderId ? getOrderSummary(wixClient, orderId) : null,
     getLoggedInMember(wixClient).catch(() => null),
   ]);
+
+  if (!member || !checkoutOrder || !orderId) {
+    return redirect("/");
+  }
 
   const freshOrder = Boolean(checkoutOrder?.freshOrder);
 

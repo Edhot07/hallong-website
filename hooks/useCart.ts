@@ -23,10 +23,11 @@ import {
   type UpdateCartItemQuantityValues,
 } from "@/wix-api/cart";
 import {
-  getCheckoutUrlForCurrentCart,
   getCheckoutUrlForProduct,
+  recordToCheckoutAddress,
   type GetCheckoutUrlForProductValues,
 } from "@/wix-api/checkout";
+import { getDefaultAddressAction } from "@/lib/actions/addresses";
 import { toast } from "sonner";
 
 const UPDATE_QUANTITY_MUTATION_KEY: MutationKey = ["useUpdateCartItemQuantity"];
@@ -348,33 +349,21 @@ export function useCart() {
     },
   });
 
-  const [isCheckingOut, setIsCheckingOut] = useState(false);
-  const checkout = async () => {
-    try {
-      setIsCheckingOut(true);
-      await ensureWixSession();
-      const checkoutUrl = await getCheckoutUrlForCurrentCart(wixBrowserClient);
-      window.location.href = checkoutUrl;
-    } catch (err) {
-      console.error("Checkout error:", err);
-      toast.error(getErrorMessage(err, "Failed to proceed to checkout"));
-    } finally {
-      // Navigation is not awaited, so this always runs. Without it a page
-      // restored from bfcache keeps the flag set and the button stays
-      // permanently disabled (pointer-events: none), swallowing all clicks.
-      setIsCheckingOut(false);
-    }
-  };
-
   const [isBuyingNow, setIsBuyingNow] = useState(false);
   const buyNow = async (values: GetCheckoutUrlForProductValues) => {
     try {
       setIsBuyingNow(true);
-      // await ensureWixSession();
-      const checkoutUrl = await getCheckoutUrlForProduct(
-        wixBrowserClient,
-        values,
-      );
+      // Prefill the member's default delivery address when one exists —
+      // resolved server-side with ownership checks (best-effort).
+      let defaultAddress = values.defaultAddress;
+      if (!defaultAddress) {
+        const res = await getDefaultAddressAction();
+        if (res.success) defaultAddress = recordToCheckoutAddress(res.address);
+      }
+      const checkoutUrl = await getCheckoutUrlForProduct(wixBrowserClient, {
+        ...values,
+        defaultAddress,
+      });
       window.location.href = checkoutUrl;
     } catch (err) {
       console.error("Buy now checkout error:", err);
@@ -385,11 +374,10 @@ export function useCart() {
   };
 
   // Safety net: coming back from the Wix-hosted checkout via the browser's
-  // back button can restore this page from bfcache with the flags still true.
+  // back button can restore this page from bfcache with the flag still true.
   useEffect(() => {
     const resetPendingCheckout = (e: PageTransitionEvent) => {
       if (!e.persisted) return;
-      setIsCheckingOut(false);
       setIsBuyingNow(false);
     };
     window.addEventListener("pageshow", resetPendingCheckout);
@@ -413,8 +401,6 @@ export function useCart() {
     updateQuantity,
     removeItem: removeItemMutation.mutate,
     clearCart: clearCartMutation.mutateAsync,
-    checkout,
-    isCheckingOut,
     buyNow,
     isBuyingNow,
   };

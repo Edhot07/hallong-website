@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { createClient, ApiKeyStrategy, type Tokens } from "@wix/sdk";
 import { files } from "@wix/media";
 import { items as dataItems } from "@wix/data";
+import { members, customFields } from "@wix/members";
 import { getWixClient, EMPTY_TOKENS } from "./wix-client.base";
 import { createWixAuthClient } from "./wix-auth-client";
 import { WIX_SESSION_COOKIE } from "./constants";
@@ -80,9 +81,12 @@ export const getWixServerClient = cache(async () => {
 /**
  * Admin client authenticated with a Wix API key (server-side only).
  * Requires WIX_API_KEY and NEXT_PUBLIC_WIX_SITE_ID in the environment.
- * Exposes `data.items` so server routes can read/write Wix Data collections
+ * Exposes `data.items` so server code can read/write Wix Data collections
  * (e.g. ProductReviews) with admin permissions — collection access never
  * depends on browser-side OAuth scopes or permissive collection rules.
+ * `members`/`customFields` cover member custom-field management. Note:
+ * member address CRUD is NOT done here — it runs on the session client with
+ * the logged-in member's identity (see lib/actions/addresses.ts).
  */
 export const getWixAdminClient = cache(() => {
   const apiKey = env.WIX_API_KEY;
@@ -93,7 +97,7 @@ export const getWixAdminClient = cache(() => {
     );
   }
   return createClient({
-    modules: { files, data: { items: dataItems } },
+    modules: { files, data: { items: dataItems }, members, customFields },
     auth: ApiKeyStrategy({ apiKey, siteId }),
   });
 });

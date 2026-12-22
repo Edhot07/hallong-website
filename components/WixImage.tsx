@@ -26,8 +26,9 @@ export default function WixImage({
   alt,
   ...props
 }: WixImageProps) {
+  const { scaleToFill, ...imgProps } = props;
   const imageUrl = mediaIdentifier
-    ? props.scaleToFill || props.scaleToFill === undefined
+    ? scaleToFill !== false && "width" in props && "height" in props
       ? wixMedia.getScaledToFillImageUrl(
           mediaIdentifier,
           props.width,
@@ -37,5 +38,5 @@ export default function WixImage({
       : wixMedia.getImageUrl(mediaIdentifier).url
     : placeholder;
 
-  return <img src={imageUrl} alt={alt || ""} {...props} />;
+  return <img src={imageUrl} alt={alt || ""} {...imgProps} />;
 }

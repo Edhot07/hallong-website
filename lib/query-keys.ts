@@ -15,3 +15,13 @@ export const productSearchKey = (search: string, limit: number) =>
 
 export const productReviewsKey = (productId: string) =>
   ["productReviews", productId] as const;
+
+export const SITE_PROPS_QUERY_KEY = ["siteProps"] as const;
+
+// Address book — the "default" key nests under the list key so a single
+// invalidateQueries({ queryKey: memberAddressesKey }) refreshes both.
+export const memberAddressesKey = ["memberAddresses"] as const;
+export const defaultAddressKey = ["memberAddresses", "default"] as const;
+
+export const deliveryOptionsKey = (addressId?: string) =>
+  ["deliveryOptions", addressId] as const;

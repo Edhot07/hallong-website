@@ -1,7 +1,7 @@
 import { cache } from "react";
 import type { WixClient } from "@/lib/wix-client.base";
 import { getWixImageUrl } from "@/lib/wixMedia";
-import type { MemberAddress, MemberProfile } from "@/types/product";
+import type { MemberProfile } from "@/types/product";
 
 export const getLoggedInMember = cache(
   async (wixClient: WixClient): Promise<MemberProfile | null> => {
@@ -20,22 +20,7 @@ export const getLoggedInMember = cache(
         return null;
       }
 
-      const addresses: MemberAddress[] = (m.contact?.addresses || []).map(
-        (addr) => ({
-          id: addr._id || undefined,
-          addressLine:
-            addr.addressLine ||
-            [addr.streetAddress?.number, addr.streetAddress?.name]
-              .filter(Boolean)
-              .join(" ") ||
-            "",
-          addressLine2: addr.addressLine2 || "",
-          city: addr.city || "",
-          subdivision: addr.subdivision || "",
-          postalCode: addr.postalCode || "",
-          country: addr.country || "IN",
-        }),
-      );
+      console.log(JSON.stringify(m, null, 2));
 
       return {
         id: m._id,
@@ -45,9 +30,8 @@ export const getLoggedInMember = cache(
         lastName: m.contact?.lastName || "",
         phones: m.contact?.phones || [],
         photoUrl: m.profile?.photo?.url
-          ? getWixImageUrl(m.profile.photo.url, 200, 200)
+          ? getWixImageUrl(m.profile.photo.url)
           : undefined,
-        addresses,
         contactId: m.contactId || "",
       };
     } catch (error) {
@@ -99,31 +83,4 @@ export async function updateMemberInfo(
     };
   }
   return wixClient.members.updateMember(memberId, payload);
-}
-
-// Wix address `_id` must be a GUID. Existing addresses carry one; new ones
-// don't — Wix assigns the GUID, so sending a client-made id fails validation.
-const ADDRESS_GUID_RE =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-export async function updateMemberAddresses(
-  wixClient: WixClient,
-  memberId: string,
-  addresses: MemberAddress[],
-) {
-  const wixAddresses = addresses.map((addr) => ({
-    ...(addr.id && ADDRESS_GUID_RE.test(addr.id) ? { _id: addr.id } : {}),
-    addressLine: addr.addressLine,
-    ...(addr.addressLine2 ? { addressLine2: addr.addressLine2 } : {}),
-    city: addr.city,
-    ...(addr.subdivision ? { subdivision: addr.subdivision } : {}),
-    postalCode: addr.postalCode,
-    country: addr.country || "IN",
-  }));
-
-  return wixClient.members.updateMember(memberId, {
-    contact: {
-      addresses: wixAddresses,
-    },
-  });
 }

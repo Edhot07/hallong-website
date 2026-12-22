@@ -4,6 +4,7 @@ import Image from "next/image";
 import { NormalizedProduct } from "@/types/product";
 import { Badge } from "@/components/ui/badge";
 import { IMAGE_PLACEHOLDER, getWixImageUrl } from "@/lib/wixMedia";
+import WixImage from "../WixImage";
 
 export function ProductCard({ product }: { product: NormalizedProduct }) {
   // Media entries may be Wix video URIs — resolve them to poster images so
@@ -18,7 +19,8 @@ export function ProductCard({ product }: { product: NormalizedProduct }) {
   const mainImage = images[0] || IMAGE_PLACEHOLDER;
   const hoverImage = images[1] || mainImage;
   const colorOption = product.options.find(
-    (opt) => opt.name.toLowerCase() === "color" || opt.renderType === "SWATCH_CHOICES"
+    (opt) =>
+      opt.name.toLowerCase() === "color" || opt.renderType === "SWATCH_CHOICES",
   );
 
   return (
@@ -26,22 +28,37 @@ export function ProductCard({ product }: { product: NormalizedProduct }) {
       {/* Image Container */}
       <Link
         href={`/product/${product.slug}`}
-        className="relative aspect-3/4 w-full overflow-hidden bg-zinc-100 dark:bg-zinc-900 block"
+        className="relative aspect-square w-full overflow-hidden bg-zinc-100 dark:bg-zinc-900 block"
+        // className="relative aspect-3/4 w-full overflow-hidden bg-zinc-100 dark:bg-zinc-900 block"
       >
-        <Image
+        {/* <Image
           src={mainImage}
           alt={product.name}
           fill
           sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
           className="object-cover transition-transform duration-500 group-hover:scale-105"
+        /> */}
+        <WixImage
+          mediaIdentifier={mainImage}
+          alt="Product image"
+          width={700}
+          height={700}
+          className="object-cover transition-transform duration-500 group-hover:scale-105"
         />
 
         {hoverImage !== mainImage && (
-          <Image
-            src={hoverImage}
+          // <Image
+          //   src={hoverImage}
+          //   alt={`${product.name} alternate view`}
+          //   fill
+          //   sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
+          //   className="object-cover opacity-0 transition-opacity duration-300 group-hover:opacity-100"
+          // />
+          <WixImage
+            mediaIdentifier={hoverImage}
             alt={`${product.name} alternate view`}
-            fill
-            sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
+            width={700}
+            height={700}
             className="object-cover opacity-0 transition-opacity duration-300 group-hover:opacity-100"
           />
         )}
@@ -49,17 +66,26 @@ export function ProductCard({ product }: { product: NormalizedProduct }) {
         {/* Ribbons / Badges */}
         <div className="absolute top-3 left-3 flex flex-col gap-1 z-10">
           {product.ribbon && (
-            <Badge variant="default" className="text-[9px] font-mono tracking-widest px-2 py-0.5">
+            <Badge
+              variant="default"
+              className="text-[9px] font-mono tracking-widest px-2 py-0.5"
+            >
               {product.ribbon}
             </Badge>
           )}
           {product.price.onSale && (
-            <Badge variant="sale" className="text-[9px] font-mono tracking-widest px-2 py-0.5">
+            <Badge
+              variant="sale"
+              className="text-[9px] font-mono tracking-widest px-2 py-0.5"
+            >
               SALE
             </Badge>
           )}
           {!product.inStock && (
-            <Badge variant="outOfStock" className="text-[9px] font-mono tracking-widest px-2 py-0.5">
+            <Badge
+              variant="outOfStock"
+              className="text-[9px] font-mono tracking-widest px-2 py-0.5"
+            >
               SOLD OUT
             </Badge>
           )}

@@ -2,10 +2,10 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { User, Package, LogOut } from "lucide-react";
+import { User, Package, MapPin, LogOut } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { ProfileForm } from "@/components/profile/ProfileForm";
-import { AddressManager } from "@/components/profile/AddressManager";
+import { AddressList } from "@/components/address/AddressList";
 import { AuthDialog } from "@/components/auth/AuthDialog";
 import { Button } from "@/components/ui/button";
 
@@ -75,6 +75,18 @@ export default function ProfilePage() {
           </Button>
 
           <Button
+            asChild
+            variant="outline"
+            size="sm"
+            className="rounded-none text-xs font-mono uppercase tracking-wider flex items-center gap-1.5"
+          >
+            <Link href="/account/addresses">
+              <MapPin className="size-3.5" />
+              <span>Addresses</span>
+            </Link>
+          </Button>
+
+          <Button
             type="button"
             variant="ghost"
             size="sm"
@@ -89,7 +101,7 @@ export default function ProfilePage() {
 
       {/* Main Form Sections */}
       <ProfileForm />
-      <AddressManager />
+      <AddressList />
     </div>
   );
 }

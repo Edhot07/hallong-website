@@ -2,6 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { Plus, Minus, Trash2, ArrowRight, ShoppingBag } from "lucide-react";
 import { useCart } from "@/hooks/useCart";
@@ -9,6 +10,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { Button } from "@/components/ui/button";
 
 export function CartDrawer() {
+  const router = useRouter();
   const {
     cart,
     totalQuantity,
@@ -20,8 +22,6 @@ export function CartDrawer() {
     setIsCartOpen,
     updateQuantity,
     removeItem,
-    checkout,
-    isCheckingOut,
   } = useCart();
 
   const items = cart?.lineItems || [];
@@ -187,11 +187,14 @@ export function CartDrawer() {
 
               <div className="space-y-2">
                 <Button
-                  onClick={checkout}
-                  disabled={isCheckingOut || isFetching || isSyncingQuantity || !totalQuantity}
+                  onClick={() => {
+                    setIsCartOpen(false);
+                    router.push("/checkout/address");
+                  }}
+                  disabled={isFetching || isSyncingQuantity || !totalQuantity}
                   className="w-full h-11 rounded-none bg-black text-white hover:bg-zinc-800 text-xs font-mono uppercase tracking-widest flex items-center justify-center gap-2 dark:bg-white dark:text-black dark:hover:bg-zinc-200"
                 >
-                  <span>{isCheckingOut ? "Connecting to Wix..." : "Proceed to Checkout"}</span>
+                  <span>Proceed to Checkout</span>
                   <ArrowRight className="size-4" />
                 </Button>
 

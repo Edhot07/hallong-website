@@ -45,3 +45,4 @@ pendingTask.md
 .tmp-now.png
 .tmp-dev.log
 dev-server.log
+dev-smoke.log

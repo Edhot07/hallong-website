@@ -2,12 +2,21 @@
 
 import React from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import Image from "next/image";
-import { Plus, Minus, Trash2, ArrowRight, ShoppingBag, ShieldCheck } from "lucide-react";
+import {
+  Plus,
+  Minus,
+  Trash2,
+  ArrowRight,
+  ShoppingBag,
+  ShieldCheck,
+} from "lucide-react";
 import { useCart } from "@/hooks/useCart";
 import { Button } from "@/components/ui/button";
 
 export default function CartPage() {
+  const router = useRouter();
   const {
     cart,
     totalQuantity,
@@ -18,8 +27,6 @@ export default function CartPage() {
     stockAlerts,
     updateQuantity,
     removeItem,
-    checkout,
-    isCheckingOut,
   } = useCart();
 
   const items = cart?.lineItems || [];
@@ -48,7 +55,8 @@ export default function CartPage() {
           Your Shopping Bag is Empty
         </h1>
         <p className="text-xs sm:text-sm text-zinc-500 max-w-sm mx-auto mb-8">
-          You have not added any garments or objects to your bag yet. Explore our latest arrivals to begin.
+          You have not added any garments or objects to your bag yet. Explore
+          our latest arrivals to begin.
         </p>
         <Button
           asChild
@@ -79,7 +87,10 @@ export default function CartPage() {
         {/* Left: Cart Line Items */}
         <div className="lg:col-span-8 divide-y divide-zinc-200 border-t border-b border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
           {items.map((item) => (
-            <div key={item.id} className="py-6 flex flex-col sm:flex-row gap-6 items-start sm:items-center">
+            <div
+              key={item.id}
+              className="py-6 flex flex-col sm:flex-row gap-6 items-start sm:items-center"
+            >
               {/* Product Thumbnail */}
               <div className="relative size-24 sm:size-28 shrink-0 bg-zinc-100 border border-zinc-200 overflow-hidden dark:bg-zinc-900 dark:border-zinc-800">
                 <Image
@@ -108,7 +119,10 @@ export default function CartPage() {
                           />
                         )}
                         <span>
-                          {opt.name}: <strong className="text-zinc-800 dark:text-zinc-200">{opt.value}</strong>
+                          {opt.name}:{" "}
+                          <strong className="text-zinc-800 dark:text-zinc-200">
+                            {opt.value}
+                          </strong>
                         </span>
                       </span>
                     ))}
@@ -145,7 +159,10 @@ export default function CartPage() {
                     type="button"
                     onClick={() => {
                       if (item.quantity <= 1) return;
-                      updateQuantity({ lineItemId: item.id, quantity: item.quantity - 1 });
+                      updateQuantity({
+                        lineItemId: item.id,
+                        quantity: item.quantity - 1,
+                      });
                     }}
                     disabled={item.quantity <= 1}
                     aria-label="Decrease quantity"
@@ -158,7 +175,12 @@ export default function CartPage() {
                   </span>
                   <button
                     type="button"
-                    onClick={() => updateQuantity({ lineItemId: item.id, quantity: item.quantity + 1 })}
+                    onClick={() =>
+                      updateQuantity({
+                        lineItemId: item.id,
+                        quantity: item.quantity + 1,
+                      })
+                    }
                     disabled={
                       stockAlerts[item.id] !== undefined &&
                       item.quantity >= stockAlerts[item.id]
@@ -199,11 +221,15 @@ export default function CartPage() {
             <div className="space-y-3 text-xs font-mono">
               <div className="flex justify-between text-zinc-600 dark:text-zinc-400">
                 <span>Items Subtotal</span>
-                <span className="font-semibold text-zinc-950 dark:text-zinc-50">{subtotal}</span>
+                <span className="font-semibold text-zinc-950 dark:text-zinc-50">
+                  {subtotal}
+                </span>
               </div>
               <div className="flex justify-between text-zinc-600 dark:text-zinc-400">
                 <span>Estimated Shipping</span>
-                <span className="text-emerald-600 font-semibold">Complimentary</span>
+                <span className="text-emerald-600 font-semibold">
+                  Complimentary
+                </span>
               </div>
               <div className="flex justify-between text-zinc-600 dark:text-zinc-400">
                 <span>Taxes & Duties</span>
@@ -212,24 +238,26 @@ export default function CartPage() {
             </div>
 
             <div className="pt-4 border-t border-zinc-200 dark:border-zinc-800 flex justify-between items-baseline">
-              <span className="text-xs font-mono uppercase tracking-wider font-semibold">Total</span>
+              <span className="text-xs font-mono uppercase tracking-wider font-semibold">
+                Total
+              </span>
               <span className="text-xl font-bold font-mono text-zinc-950 dark:text-zinc-50">
                 {subtotal}
               </span>
             </div>
 
             <Button
-              onClick={checkout}
-              disabled={isCheckingOut || isFetching || isSyncingQuantity || !totalQuantity}
+              onClick={() => router.push("/checkout/address")}
+              disabled={isFetching || isSyncingQuantity || !totalQuantity}
               className="w-full h-12 rounded-none bg-black text-white hover:bg-zinc-800 text-xs font-mono uppercase tracking-widest flex items-center justify-center gap-2 dark:bg-white dark:text-black"
             >
-              <span>{isCheckingOut ? "Connecting to Wix..." : "Proceed to Checkout"}</span>
+              <span>Proceed to Checkout</span>
               <ArrowRight className="size-4" />
             </Button>
 
             <div className="pt-4 border-t border-zinc-100 dark:border-zinc-900 flex items-center gap-2 text-[11px] font-mono text-zinc-400">
               <ShieldCheck className="size-4 text-zinc-500 shrink-0" />
-              <span>Official Wix Studio secure checkout encryption</span>
+              <span>Checkout is safe and encrypted</span>
             </div>
           </div>
         </div>
