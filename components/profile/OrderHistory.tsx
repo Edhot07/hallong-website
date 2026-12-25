@@ -3,10 +3,10 @@
 import React, { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { AlertTriangle, Ban, Check, Package, RefreshCw } from "lucide-react";
+import { AlertTriangle, Package, RefreshCw } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { SUPPORT_EMAIL } from "@/lib/constants";
-import type { OrderItem, OrderLineItem } from "@/types/product";
+import type { OrderItem } from "@/types/product";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
@@ -14,10 +14,12 @@ import {
   CreateProductReviewDialog,
   type ReviewableOrderItem,
 } from "@/components/reviews/CreateProductReviewDialog";
+import { OrderProgress } from "@/components/profile/OrderStepper";
+import { FulfillmentBadge } from "@/components/profile/FulfillmentBadge";
 import {
-  OrderStepper,
-  buildOrderSteps,
-} from "@/components/profile/OrderStepper";
+  orderTrackingNumber,
+  useShipmentTracking,
+} from "@/hooks/useShipmentTracking";
 
 /** Strip currency symbols and grouping separators so totals can be summed. */
 function amountOf(total: string): number {
@@ -36,32 +38,17 @@ const STATUS_BADGE_VARIANT: Record<
   CANCELED: "outOfStock",
 };
 
-/** Per-product delivery marker — a multi-product order can mix these. */
-function FulfillmentBadge({
-  status,
-}: {
-  status: OrderLineItem["fulfillmentStatus"];
-}) {
-  if (status === "DELIVERED") {
-    return (
-      <Badge variant="stock" className="shrink-0 text-[9px]">
-        Delivered
-      </Badge>
-    );
-  }
-  if (status === "PARTIAL") {
-    return (
-      <Badge
-        variant="outline"
-        className="shrink-0 border-amber-200 bg-amber-50 text-[9px] text-amber-700 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-400"
-      >
-        Partially delivered
-      </Badge>
-    );
-  }
+/** Order-level shipping badge — Wix fulfillment only ever means shipped. */
+function ShippingBadge({ order }: { order: OrderItem }) {
+  const label =
+    order.fulfillmentStatus === "FULFILLED"
+      ? "SHIPPED"
+      : order.fulfillmentStatus === "PARTIALLY_FULFILLED"
+        ? "SOME SHIPPED"
+        : "PREPARING";
   return (
-    <Badge variant="outOfStock" className="shrink-0 text-[9px]">
-      Preparing
+    <Badge variant="secondary" className="text-[9px]">
+      {label}
     </Badge>
   );
 }
@@ -79,32 +66,33 @@ function Summary({ orders }: { orders: OrderItem[] }) {
     : "Mixed";
 
   return (
-    <div className="mb-8 grid grid-cols-1 divide-y divide-zinc-200 border border-zinc-200 bg-white sm:grid-cols-3 sm:divide-x sm:divide-y-0 dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-950">
-      <div className="p-5">
-        <dt className="text-[10px] font-mono uppercase tracking-widest text-zinc-400">
-          Orders placed
-        </dt>
-        <dd className="mt-1.5 font-mono text-lg font-semibold text-zinc-950 dark:text-zinc-50">
-          {orders.length}
-        </dd>
-      </div>
-      <div className="p-5">
-        <dt className="text-[10px] font-mono uppercase tracking-widest text-zinc-400">
-          Total spend
-        </dt>
-        <dd className="mt-1.5 font-mono text-lg font-semibold text-zinc-950 dark:text-zinc-50">
-          {spend}
-        </dd>
-      </div>
-      <div className="p-5">
-        <dt className="text-[10px] font-mono uppercase tracking-widest text-zinc-400">
-          Latest order
-        </dt>
-        <dd className="mt-1.5 font-mono text-lg font-semibold text-zinc-950 dark:text-zinc-50">
-          {orders[0]?.createdDate || "—"}
-        </dd>
-      </div>
-    </div>
+    // <div className="mb-8 grid grid-cols-1 divide-y divide-zinc-200 border border-zinc-200 bg-white sm:grid-cols-3 sm:divide-x sm:divide-y-0 dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-950">
+    //   <div className="p-5">
+    //     <dt className="text-[10px] font-mono uppercase tracking-widest text-zinc-400">
+    //       Orders placed
+    //     </dt>
+    //     <dd className="mt-1.5 font-mono text-lg font-semibold text-zinc-950 dark:text-zinc-50">
+    //       {orders.length}
+    //     </dd>
+    //   </div>
+    //   <div className="p-5">
+    //     <dt className="text-[10px] font-mono uppercase tracking-widest text-zinc-400">
+    //       Total spend
+    //     </dt>
+    //     <dd className="mt-1.5 font-mono text-lg font-semibold text-zinc-950 dark:text-zinc-50">
+    //       {spend}
+    //     </dd>
+    //   </div>
+    //   <div className="p-5">
+    //     <dt className="text-[10px] font-mono uppercase tracking-widest text-zinc-400">
+    //       Latest order
+    //     </dt>
+    //     <dd className="mt-1.5 font-mono text-lg font-semibold text-zinc-950 dark:text-zinc-50">
+    //       {orders[0]?.createdDate || "—"}
+    //     </dd>
+    //   </div>
+    // </div>
+    null
   );
 }
 
@@ -115,6 +103,11 @@ function OrderCard({
   order: OrderItem;
   onWriteReview: (item: ReviewableOrderItem) => void;
 }) {
+  // Live courier status for this order's AWB — drives the stepper's
+  // Delivered step and the per-item badges through one shared query.
+  const { tracking } = useShipmentTracking(orderTrackingNumber(order));
+  const delivered = Boolean(tracking?.delivered);
+
   return (
     <article className="bg-white transition-all hover:border-zinc-950 dark:border-zinc-800 dark:bg-zinc-950 dark:hover:border-zinc-100 border border-zinc-200 p-6">
       <header className="flex flex-wrap items-start justify-between gap-4 border-b border-zinc-100 pb-4 dark:border-zinc-900">
@@ -140,13 +133,7 @@ function OrderCard({
             >
               {order.paymentStatus}
             </Badge>
-            <Badge variant="secondary" className="text-[9px]">
-              {order.fulfillmentStatus === "FULFILLED "
-                ? "SHIPPED"
-                : order.fulfillmentStatus === "PARTIALLY_FULLFILLED"
-                  ? "SOME SHIPPED"
-                  : "PROGRESS"}
-            </Badge>
+            <ShippingBadge order={order} />
           </div>
           <p className="mt-1 font-mono text-[11px] text-zinc-400">
             Placed on {order.createdDate}
@@ -173,28 +160,7 @@ function OrderCard({
         </div>
       </header>
 
-      {/* {order.status === "CANCELED" || order.status === "REJECTED" ? (
-        <div className="flex items-center gap-3 border-b border-zinc-100 py-4 dark:border-zinc-900">
-          <span className="flex size-6 shrink-0 items-center justify-center rounded-full border border-red-200 bg-red-50 dark:border-red-900 dark:bg-red-950/40">
-            <Ban
-              className="size-3 text-red-600 dark:text-red-400"
-              aria-hidden="true"
-            />
-          </span>
-          <div>
-            <p className="font-mono text-[10px] uppercase tracking-widest text-red-600 dark:text-red-400">
-              Order {order.status === "CANCELED" ? "Canceled" : "Rejected"}
-            </p>
-            <p className="mt-0.5 text-[11px] text-zinc-500">
-              No items will be delivered for this order.
-            </p>
-          </div>
-        </div>
-      ) : (
-        <div className="border-b border-zinc-100 dark:border-zinc-900">
-          <OrderStepper steps={buildOrderSteps(order)} />
-        </div>
-      )} */}
+      {/* <OrderProgress order={order} /> */}
 
       <div className="divide-y divide-zinc-100 py-2 dark:divide-zinc-900">
         {order.lineItems.map((item) => {
@@ -216,7 +182,10 @@ function OrderCard({
                   <h4 className="truncate text-xs font-medium text-zinc-950 group-hover:underline dark:text-zinc-100">
                     {item.productName}
                   </h4>
-                  <FulfillmentBadge status={item.fulfillmentStatus} />
+                  <FulfillmentBadge
+                    status={item.fulfillmentStatus}
+                    delivered={delivered}
+                  />
                 </div>
                 {item.options && item.options.length > 0 && (
                   <div className="mt-0.5 flex flex-wrap gap-x-2 text-[11px] text-zinc-500">
@@ -252,7 +221,7 @@ function OrderCard({
                 </div>
               )}
 
-              {/* To add the Write a review in order history section add this */}
+              {/* To add, Write a review in order history section add this */}
 
               {/* {item.productId &&
                 order.status !== "CANCELED" &&

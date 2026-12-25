@@ -12,7 +12,8 @@ export function Footer() {
               Hallöng
             </span>
             <p className="text-xs leading-relaxed text-zinc-500 max-w-sm">
-              Contemporary garments and accessories crafted with uncompromising minimalism, architectural silhouettes, and organic materials.
+              Contemporary garments and accessories crafted with uncompromising
+              minimalism, architectural silhouettes, and organic materials.
             </p>
             <div className="pt-2 text-[10px] font-mono uppercase tracking-widest text-zinc-400">
               Currency: INR (₹) • Worldwide Delivery
@@ -26,17 +27,26 @@ export function Footer() {
             </h5>
             <ul className="space-y-2 text-xs font-mono text-zinc-500">
               <li>
-                <Link href="/products" className="hover:text-black dark:hover:text-white transition-colors">
+                <Link
+                  href="/products"
+                  className="hover:text-black dark:hover:text-white transition-colors"
+                >
                   All Catalog
                 </Link>
               </li>
               <li>
-                <Link href="/products?category=09a86801-c71e-4a02-979d-59cc6c94e3b2" className="hover:text-black dark:hover:text-white transition-colors">
+                <Link
+                  href="/products?category=09a86801-c71e-4a02-979d-59cc6c94e3b2"
+                  className="hover:text-black dark:hover:text-white transition-colors"
+                >
                   Featured Products
                 </Link>
               </li>
               <li>
-                <Link href="/products?category=e474db55-e883-4456-bbee-dd095a477693" className="hover:text-black dark:hover:text-white transition-colors">
+                <Link
+                  href="/products?category=e474db55-e883-4456-bbee-dd095a477693"
+                  className="hover:text-black dark:hover:text-white transition-colors"
+                >
                   Caps & Accessories
                 </Link>
               </li>
@@ -50,17 +60,26 @@ export function Footer() {
             </h5>
             <ul className="space-y-2 text-xs font-mono text-zinc-500">
               <li>
-                <Link href="/profile" className="hover:text-black dark:hover:text-white transition-colors">
+                <Link
+                  href="/profile"
+                  className="hover:text-black dark:hover:text-white transition-colors"
+                >
                   My Profile
                 </Link>
               </li>
               <li>
-                <Link href="/profile/orders" className="hover:text-black dark:hover:text-white transition-colors">
+                <Link
+                  href="/profile/orders"
+                  className="hover:text-black dark:hover:text-white transition-colors"
+                >
                   Order Tracking
                 </Link>
               </li>
               <li>
-                <Link href="/cart" className="hover:text-black dark:hover:text-white transition-colors">
+                <Link
+                  href="/cart"
+                  className="hover:text-black dark:hover:text-white transition-colors"
+                >
                   Shopping Bag
                 </Link>
               </li>
@@ -76,7 +95,8 @@ export function Footer() {
               Journal & Dispatches
             </h5>
             <p className="text-xs text-zinc-500">
-              Receive private invitations to seasonal drops and editorial releases.
+              Receive private invitations to seasonal drops and editorial
+              releases.
             </p>
             <div className="flex border border-zinc-200 dark:border-zinc-800">
               <input
@@ -96,8 +116,10 @@ export function Footer() {
 
         {/* Bottom Bar */}
         <div className="mt-12 pt-8 border-t border-zinc-100 dark:border-zinc-900 flex flex-col sm:flex-row items-center justify-between gap-4 text-[11px] font-mono text-zinc-400">
-          <div>© {new Date().getFullYear()} Hallöng Studio. All rights reserved.</div>
-          <div>Powered by Wix Studio Headless eCommerce Engine</div>
+          <div>
+            © {new Date().getFullYear()} Hallöng Studio. All rights reserved.
+          </div>
+          <div>Hallong eCommerce </div>
         </div>
       </div>
     </footer>

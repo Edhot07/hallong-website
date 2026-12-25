@@ -217,11 +217,14 @@ async function attachProductSlugs(
 }
 
 /**
- * Mark each line item's delivery state from the order's fulfillments.
- * Quantities covered by a completed fulfillment count toward delivery, so a
- * multi-product order can show some items Delivered while others are still
- * being prepared. Orders marked FULFILLED without fulfillment records (e.g.
- * manually in the Wix dashboard) count as fully delivered.
+ * Mark each line item's shipping state from the order's fulfillments.
+ * A Wix fulfillment only ever means the units left for the courier —
+ * SHIPPED, never DELIVERED. Real delivery is confirmed later by live
+ * shipment tracking (Shiprocket status), not by Wix. Quantities covered
+ * by a completed fulfillment count as shipped, so a multi-product order
+ * can show some items shipped while others are still being prepared.
+ * Orders marked FULFILLED without fulfillment records (e.g. manually in
+ * the Wix dashboard) count as fully shipped.
  */
 async function attachFulfillmentStatus(
   wixClient: WixClient,
@@ -229,10 +232,10 @@ async function attachFulfillmentStatus(
 ): Promise<void> {
   if (orders.length === 0) return;
 
-  const markFulfilledOrdersDelivered = () => {
+  const markFulfilledOrdersShipped = () => {
     for (const order of orders) {
       if (order.fulfillmentStatus === "FULFILLED") {
-        for (const li of order.lineItems) li.fulfillmentStatus = "DELIVERED";
+        for (const li of order.lineItems) li.fulfillmentStatus = "SHIPPED";
       }
     }
   };
@@ -251,7 +254,7 @@ async function attachFulfillmentStatus(
 
     for (const order of orders) {
       if (order.fulfillmentStatus === "FULFILLED") {
-        for (const li of order.lineItems) li.fulfillmentStatus = "DELIVERED";
+        for (const li of order.lineItems) li.fulfillmentStatus = "SHIPPED";
         continue;
       }
 
@@ -295,7 +298,7 @@ async function attachFulfillmentStatus(
           fulfilled <= 0
             ? "PENDING"
             : fulfilled >= li.quantity
-              ? "DELIVERED"
+              ? "SHIPPED"
               : "PARTIAL";
         const tracking = trackingByLineItem.get(li.id);
         if (tracking) li.tracking = tracking;
@@ -304,8 +307,8 @@ async function attachFulfillmentStatus(
   } catch (err) {
     console.warn("Could not fetch order fulfillments:", err);
     // Fall back to the order-level status only — per-product detail is lost
-    // but fully-fulfilled orders still show every item as delivered.
-    markFulfilledOrdersDelivered();
+    // but fully-fulfilled orders still show every item as shipped.
+    markFulfilledOrdersShipped();
   }
 }
 

@@ -5,6 +5,13 @@ export const env = createEnv({
   server: {
     // Optional: only required by getWixAdminClient (Wix Media / API-key access).
     WIX_API_KEY: z.string().min(1).optional(),
+    // Shiprocket delivery estimates — all optional so the site builds and
+    // runs without them (the estimate API then answers 503 and the UI shows
+    // a graceful "temporarily unavailable" message).
+    SHIPROCKET_API_TOKEN: z.string().min(1).optional(),
+    SHIPROCKET_EMAIL: z.string().email().optional(),
+    SHIPROCKET_PASSWORD: z.string().min(1).optional(),
+    SHIPROCKET_PICKUP_PINCODE: z.string().regex(/^[1-9][0-9]{5}$/).optional(),
   },
   client: {
     NEXT_PUBLIC_WIX_CLIENT_ID: z.string().min(1),

@@ -20,7 +20,7 @@ export const getLoggedInMember = cache(
         return null;
       }
 
-      console.log(JSON.stringify(m, null, 2));
+      console.log("member in getLoggedInMember ", JSON.stringify(m, null, 2));
 
       return {
         id: m._id,

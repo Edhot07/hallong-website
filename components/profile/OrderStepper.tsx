@@ -3,6 +3,8 @@
 import React from "react";
 import { Ban, Check } from "lucide-react";
 import type { OrderItem } from "@/types/product";
+import type { ShipmentTracking } from "@/types/tracking";
+import { orderTrackingNumber, useShipmentTracking } from "@/hooks/useShipmentTracking";
 
 export type StepState = "done" | "current" | "pending";
 
@@ -14,30 +16,48 @@ export interface OrderStep {
 const STEP_LABELS = ["Placed", "Confirmed", "Shipped", "Delivered"] as const;
 
 /**
- * Derive stepper progress from an order. Steps only ever move forward:
- * Placed is always complete, Confirmed follows approval/payment, Shipped
- * follows the first fulfilled quantity, Delivered when every product in the
- * order has been delivered.
+ * Derive stepper progress from an order + its live shipment status.
+ * Steps only ever move forward:
+ * - Placed is always complete,
+ * - Confirmed follows approval/payment,
+ * - Shipped follows Wix fulfillment (fulfilled = handed to the courier)
+ *   or a courier status proving the parcel is moving,
+ * - Delivered only when the carrier itself reports DELIVERED — a Wix
+ *   fulfillment never marks this step on its own.
  */
-export function buildOrderSteps(order: OrderItem): OrderStep[] {
+export function buildOrderSteps(
+  order: OrderItem,
+  tracking?: ShipmentTracking | null,
+): OrderStep[] {
   const lines = order.lineItems;
-  const allDelivered =
+
+  // Wix fulfillment = the order left for the courier (shipped, not delivered).
+  const wixShipped =
     order.fulfillmentStatus === "FULFILLED" ||
-    (lines.length > 0 &&
-      lines.every((li) => li.fulfillmentStatus === "DELIVERED"));
-  const anyFulfilled =
     order.fulfillmentStatus === "PARTIALLY_FULFILLED" ||
     lines.some((li) => li.fulfillmentStatus !== "PENDING");
+
+  // A live courier status can also prove the parcel is moving.
+  const trackingShipped = Boolean(
+    tracking &&
+      (tracking.delivered ||
+        tracking.status === "PICKED_UP" ||
+        tracking.status === "IN_TRANSIT" ||
+        tracking.status === "OUT_FOR_DELIVERY"),
+  );
+
   const confirmed =
     order.status === "APPROVED" ||
     order.paymentStatus === "PAID" ||
-    anyFulfilled ||
-    allDelivered;
+    wixShipped ||
+    trackingShipped;
+  const shipped = wixShipped || trackingShipped;
+  const delivered = Boolean(tracking?.delivered);
 
   let reached = 1;
   if (confirmed) reached = 2;
-  if (anyFulfilled || allDelivered) reached = 3;
-  if (allDelivered) reached = 4;
+  if (shipped) reached = 3;
+  if (delivered) reached = 4;
 
   return STEP_LABELS.map((label, i) => ({
     label,
@@ -111,10 +131,15 @@ export function OrderStepper({ steps }: { steps: OrderStep[] }) {
 
 /**
  * Order progress section used by both the order card and the details page:
- * the stepper for active orders, a notice explaining why a canceled or
- * rejected order has no delivery progress.
+ * the stepper for active orders (fed by live courier tracking so the
+ * Delivered step reflects the carrier's real status), a notice explaining
+ * why a canceled or rejected order has no delivery progress, and a compact
+ * live status line once the shipment is known to the carrier.
  */
 export function OrderProgress({ order }: { order: OrderItem }) {
+  const awb = orderTrackingNumber(order);
+  const { tracking } = useShipmentTracking(awb);
+
   if (order.status === "CANCELED" || order.status === "REJECTED") {
     return (
       <div className="flex items-center gap-3 border-b border-zinc-100 py-4 dark:border-zinc-900">
@@ -136,9 +161,48 @@ export function OrderProgress({ order }: { order: OrderItem }) {
     );
   }
 
+  const lastEvent = tracking?.events[0];
+
   return (
     <div className="border-b border-zinc-100 dark:border-zinc-900">
-      <OrderStepper steps={buildOrderSteps(order)} />
+      <OrderStepper steps={buildOrderSteps(order, tracking)} />
+      {tracking && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 pb-3">
+          <span
+            className={`font-mono text-[10px] uppercase tracking-widest ${
+              tracking.delivered
+                ? "text-emerald-700 dark:text-emerald-400"
+                : "text-zinc-900 dark:text-zinc-100"
+            }`}
+          >
+            {tracking.statusLabel}
+          </span>
+          {tracking.courierName && (
+            <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-400">
+              via {tracking.courierName}
+            </span>
+          )}
+          {lastEvent?.timestamp && (
+            <span className="text-[10px] text-zinc-400">
+              Updated {lastEvent.timestamp}
+            </span>
+          )}
+          {(tracking.trackingUrl ||
+            order.lineItems.some((li) => li.tracking?.link)) && (
+            <a
+              href={
+                tracking.trackingUrl ||
+                order.lineItems.find((li) => li.tracking?.link)?.tracking?.link
+              }
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-mono text-[10px] uppercase tracking-wider text-zinc-900 underline underline-offset-2 dark:text-zinc-100"
+            >
+              Track shipment
+            </a>
+          )}
+        </div>
+      )}
     </div>
   );
 }

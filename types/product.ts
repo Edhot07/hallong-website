@@ -166,11 +166,13 @@ export interface OrderLineItem {
   /** Resolved product slug; falls back to productId when lookup fails. */
   productSlug?: string;
   /**
-   * Per-product delivery state derived from the order's fulfillments:
-   * PENDING = not yet fulfilled, PARTIAL = some units delivered,
-   * DELIVERED = every unit fulfilled.
+   * Per-product shipping state derived from the order's fulfillments:
+   * PENDING = not yet fulfilled (preparing), PARTIAL = some units shipped,
+   * SHIPPED = every unit handed to the courier (Wix fulfillment = shipped,
+   * never delivered), DELIVERED = confirmed delivered by live shipment
+   * tracking (Shiprocket/carrier status).
    */
-  fulfillmentStatus: "PENDING" | "PARTIAL" | "DELIVERED";
+  fulfillmentStatus: "PENDING" | "PARTIAL" | "SHIPPED" | "DELIVERED";
   /** Shipment tracking for this product, when the fulfillment provides it. */
   tracking?: {
     number?: string;

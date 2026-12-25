@@ -13,6 +13,16 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { useCart } from "@/hooks/useCart";
+import { useDeliveryPincode } from "@/context/delivery-pincode-context";
+import { useDeliveryEstimate } from "@/hooks/useDeliveryEstimate";
+import {
+  formatEtaRange,
+  formatInr,
+  isValidPincode,
+  lineWeightKg,
+} from "@/lib/delivery";
+import { PincodeChecker } from "@/components/delivery/PincodeChecker";
+import { DeliveryEstimateInline } from "@/components/delivery/DeliveryEstimateInline";
 import { Button } from "@/components/ui/button";
 
 export default function CartPage() {
@@ -30,6 +40,24 @@ export default function CartPage() {
   } = useCart();
 
   const items = cart?.lineItems || [];
+
+  // Delivery estimates — hooks run before the loading/empty early returns.
+  const { pincode } = useDeliveryPincode();
+  const validPin = isValidPincode(pincode);
+  const totalWeight = items.reduce(
+    (sum, item) => sum + lineWeightKg(item.quantity),
+    0,
+  );
+  const totalValue = items.reduce(
+    (sum, item) => sum + parseFloat(item.lineItemPrice.amount || "0"),
+    0,
+  );
+  const shipping = useDeliveryEstimate({
+    pincode,
+    weightKg: totalWeight,
+    valueInr: totalValue,
+    enabled: validPin && items.length > 0,
+  });
 
   if (isLoading) {
     return (
@@ -149,6 +177,15 @@ export default function CartPage() {
                     </p>
                   );
                 })()}
+
+                {/* Per-item delivery estimate */}
+                {validPin && (
+                  <DeliveryEstimateInline
+                    pincode={pincode}
+                    quantity={item.quantity}
+                    valueInr={parseFloat(item.lineItemPrice.amount || "0")}
+                  />
+                )}
               </div>
 
               {/* Quantity Controls & Total */}
@@ -218,6 +255,13 @@ export default function CartPage() {
               Order Summary
             </h2>
 
+            <PincodeChecker
+              hint="Enter your PIN code to check delivery date and shipping charges."
+              weightKg={totalWeight || undefined}
+              valueInr={totalValue}
+              className="border-0 bg-transparent p-0"
+            />
+
             <div className="space-y-3 text-xs font-mono">
               <div className="flex justify-between text-zinc-600 dark:text-zinc-400">
                 <span>Items Subtotal</span>
@@ -227,9 +271,37 @@ export default function CartPage() {
               </div>
               <div className="flex justify-between text-zinc-600 dark:text-zinc-400">
                 <span>Estimated Shipping</span>
-                <span className="text-emerald-600 font-semibold">
-                  Complimentary
-                </span>
+                {!validPin ? (
+                  <span className="font-normal text-zinc-400">Enter PIN</span>
+                ) : shipping.isLoading ? (
+                  <span>…</span>
+                ) : shipping.estimate ? (
+                  shipping.estimate.shippingCharge > 0 ? (
+                    <span className="font-semibold text-zinc-950 dark:text-zinc-50">
+                      {formatInr(shipping.estimate.shippingCharge)}
+                    </span>
+                  ) : (
+                    <span className="text-emerald-600 font-semibold">
+                      Complimentary
+                    </span>
+                  )
+                ) : (
+                  <span className="font-normal text-zinc-400">—</span>
+                )}
+              </div>
+              <div className="flex justify-between text-zinc-600 dark:text-zinc-400">
+                <span>Estimated Delivery</span>
+                {!validPin ? (
+                  <span className="font-normal text-zinc-400">—</span>
+                ) : shipping.isLoading ? (
+                  <span>…</span>
+                ) : shipping.estimate ? (
+                  <span className="font-semibold text-zinc-950 dark:text-zinc-50">
+                    {formatEtaRange(shipping.estimate)}
+                  </span>
+                ) : (
+                  <span className="font-normal text-zinc-400">—</span>
+                )}
               </div>
               <div className="flex justify-between text-zinc-600 dark:text-zinc-400">
                 <span>Taxes & Duties</span>

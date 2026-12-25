@@ -7,16 +7,25 @@ import { OptionSelector } from "./OptionSelector";
 import { ProductActions } from "./ProductActions";
 import { ProductAccordion } from "./ProductAccordion";
 import { Badge } from "@/components/ui/badge";
+import { PincodeChecker } from "@/components/delivery/PincodeChecker";
+import { DEFAULT_ITEM_WEIGHT_KG } from "@/lib/delivery";
 import { IMAGE_PLACEHOLDER } from "@/lib/wixMedia";
 
-export function ProductDetailClient({ product }: { product: NormalizedProduct }) {
+export function ProductDetailClient({
+  product,
+}: {
+  product: NormalizedProduct;
+}) {
   // Initialize default selected choices with the first choice of each option
-  const [selectedChoices, setSelectedChoices] = useState<Record<string, string>>(() => {
+  const [selectedChoices, setSelectedChoices] = useState<
+    Record<string, string>
+  >(() => {
     const initial: Record<string, string> = {};
     for (const opt of product.options) {
       if (opt.choices.length > 0) {
         // Prefer first in-stock choice
-        const inStockChoice = opt.choices.find((c) => c.inStock) || opt.choices[0];
+        const inStockChoice =
+          opt.choices.find((c) => c.inStock) || opt.choices[0];
         initial[opt.name] = inStockChoice.name;
       }
     }
@@ -36,7 +45,8 @@ export function ProductDetailClient({ product }: { product: NormalizedProduct })
 
     return product.variants.find((v) => {
       return Object.entries(selectedChoices).every(
-        ([optName, chName]) => !v.choices[optName] || v.choices[optName] === chName
+        ([optName, chName]) =>
+          !v.choices[optName] || v.choices[optName] === chName,
       );
     });
   }, [product.variants, selectedChoices]);
@@ -51,18 +61,24 @@ export function ProductDetailClient({ product }: { product: NormalizedProduct })
   // collapsed every product to one view and hid the gallery controls.
   const activeColorMedia: string[] | undefined = useMemo(() => {
     const colorOpt = product.options.find(
-      (opt) => opt.name.toLowerCase() === "color" || opt.renderType === "SWATCH_CHOICES"
+      (opt) =>
+        opt.name.toLowerCase() === "color" ||
+        opt.renderType === "SWATCH_CHOICES",
     );
     if (colorOpt) {
       const selectedColorName = selectedChoices[colorOpt.name];
-      const matchedChoice = colorOpt.choices.find((c) => c.name === selectedColorName);
+      const matchedChoice = colorOpt.choices.find(
+        (c) => c.name === selectedColorName,
+      );
       if (matchedChoice && matchedChoice.mediaItems.length > 0) {
         return matchedChoice.mediaItems;
       }
     }
 
     // Products without any catalog media fall back to the variant image.
-    const hasCatalogMedia = product.media.some((src) => src !== IMAGE_PLACEHOLDER);
+    const hasCatalogMedia = product.media.some(
+      (src) => src !== IMAGE_PLACEHOLDER,
+    );
     if (!hasCatalogMedia && selectedVariant?.mediaUrl) {
       return [selectedVariant.mediaUrl];
     }
@@ -87,12 +103,18 @@ export function ProductDetailClient({ product }: { product: NormalizedProduct })
           <div className="space-y-3">
             <div className="flex items-center gap-2">
               {product.ribbon && (
-                <Badge variant="default" className="text-[10px] font-mono tracking-widest">
+                <Badge
+                  variant="default"
+                  className="text-[10px] font-mono tracking-widest"
+                >
                   {product.ribbon}
                 </Badge>
               )}
               {product.price.onSale && (
-                <Badge variant="sale" className="text-[10px] font-mono tracking-widest">
+                <Badge
+                  variant="sale"
+                  className="text-[10px] font-mono tracking-widest"
+                >
                   SALE
                 </Badge>
               )}
@@ -120,6 +142,15 @@ export function ProductDetailClient({ product }: { product: NormalizedProduct })
               selectedVariant={selectedVariant}
               selectedChoices={selectedChoices}
               allOptionsSelected={allOptionsSelected}
+            />
+          </div>
+
+          {/* Delivery estimate by PIN code */}
+          <div className="mt-6">
+            <PincodeChecker
+              hint="Enter your PIN code to check delivery date."
+              weightKg={DEFAULT_ITEM_WEIGHT_KG}
+              valueInr={(selectedVariant?.price ?? product.price).current}
             />
           </div>
 

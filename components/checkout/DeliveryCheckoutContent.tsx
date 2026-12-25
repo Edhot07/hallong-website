@@ -9,8 +9,17 @@ import { useCart } from "@/hooks/useCart";
 import { useDeliveryOptions } from "@/hooks/useDeliveryOptions";
 import { useDefaultAddress, useMemberAddresses } from "@/hooks/useMemberAddresses";
 import { startCheckoutAction } from "@/lib/actions/addresses";
+import { useDeliveryEstimate } from "@/hooks/useDeliveryEstimate";
+import {
+  formatEtaRange,
+  formatInr,
+  isValidPincode,
+  lineWeightKg,
+} from "@/lib/delivery";
 import { AddressCard } from "@/components/address/AddressCard";
 import { DefaultAddressSummary } from "@/components/address/DefaultAddressSummary";
+import { DeliveryEstimateList } from "@/components/delivery/DeliveryEstimateList";
+import type { DeliveryEstimateListItem } from "@/types/delivery";
 import { AuthDialog } from "@/components/auth/AuthDialog";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -25,7 +34,7 @@ interface DeliveryCheckoutContentProps {
 export function DeliveryCheckoutContent({ addressId }: DeliveryCheckoutContentProps) {
   const router = useRouter();
   const { isLoggedIn, isLoadingMember } = useAuth();
-  const { isLoading: isLoadingCart, totalQuantity } = useCart();
+  const { isLoading: isLoadingCart, totalQuantity, cart } = useCart();
   const { addresses, isLoading: isLoadingAddresses } = useMemberAddresses();
   const defaultAddressQuery = useDefaultAddress();
 
@@ -70,6 +79,32 @@ export function DeliveryCheckoutContent({ addressId }: DeliveryCheckoutContentPr
     regionName,
     selectedOptionCode,
   } = useDeliveryOptions(effectiveId);
+
+  // Final pre-payment delivery estimate — pincode comes straight from the
+  // chosen address, so there is nothing to type here.
+  const lineItems = cart?.lineItems ?? [];
+  const checkoutPin = address?.postalCode?.trim() ?? "";
+  const checkoutValidPin = isValidPincode(checkoutPin);
+  const totalWeight = lineItems.reduce(
+    (sum, item) => sum + lineWeightKg(item.quantity),
+    0,
+  );
+  const totalValue = lineItems.reduce(
+    (sum, item) => sum + parseFloat(item.lineItemPrice.amount || "0"),
+    0,
+  );
+  const finalEstimate = useDeliveryEstimate({
+    pincode: checkoutPin,
+    weightKg: totalWeight,
+    valueInr: totalValue,
+    enabled: checkoutValidPin && lineItems.length > 0,
+  });
+  const estimateItems: DeliveryEstimateListItem[] = lineItems.map((item) => ({
+    id: item.id,
+    title: item.title,
+    quantity: item.quantity,
+    valueInr: parseFloat(item.lineItemPrice.amount || "0"),
+  }));
 
   // Default to Wix's selected option, else the first one offered — derived
   // from the fresh option list so a refetch never leaves a stale selection.
@@ -314,6 +349,68 @@ export function DeliveryCheckoutContent({ addressId }: DeliveryCheckoutContentPr
             );
           })}
         </div>
+      )}
+
+      {/* Final estimate — shown before the customer pays */}
+      {checkoutValidPin && estimateItems.length > 0 && (
+        <section className="mt-8 border border-zinc-200 p-5 dark:border-zinc-800">
+          <div className="flex items-baseline justify-between gap-2 border-b border-zinc-100 pb-3 dark:border-zinc-900">
+            <h2 className="text-[10px] font-mono uppercase tracking-widest font-semibold text-zinc-950 dark:text-zinc-50">
+              Final Delivery Estimate
+            </h2>
+            <span className="text-[10px] font-mono tracking-wider text-zinc-400">
+              PIN {checkoutPin}
+            </span>
+          </div>
+
+          <div className="mt-4 space-y-2 text-xs font-mono">
+            <div className="flex justify-between text-zinc-600 dark:text-zinc-400">
+              <span>Estimated Shipping</span>
+              {finalEstimate.isLoading ? (
+                <span>…</span>
+              ) : finalEstimate.estimate ? (
+                finalEstimate.estimate.shippingCharge > 0 ? (
+                  <span className="font-semibold text-zinc-950 dark:text-zinc-50">
+                    {formatInr(finalEstimate.estimate.shippingCharge)}
+                  </span>
+                ) : (
+                  <span className="text-emerald-600 font-semibold">
+                    Complimentary
+                  </span>
+                )
+              ) : (
+                <span className="font-normal text-zinc-400">—</span>
+              )}
+            </div>
+            <div className="flex justify-between text-zinc-600 dark:text-zinc-400">
+              <span>Arrives By</span>
+              {finalEstimate.isLoading ? (
+                <span>…</span>
+              ) : finalEstimate.estimate ? (
+                <span className="font-semibold text-zinc-950 dark:text-zinc-50">
+                  {formatEtaRange(finalEstimate.estimate)}
+                </span>
+              ) : (
+                <span className="font-normal text-zinc-400">—</span>
+              )}
+            </div>
+          </div>
+
+          <div className="mt-4 border-t border-zinc-100 dark:border-zinc-900">
+            <p className="pt-3 pb-1 text-[10px] font-mono uppercase tracking-widest text-zinc-400">
+              Estimated Arrival by Item
+            </p>
+            <DeliveryEstimateList
+              pincode={checkoutPin}
+              items={estimateItems}
+            />
+          </div>
+
+          <p className="mt-3 text-[11px] text-zinc-500">
+            Estimates come from live courier rates and are confirmed on the
+            payment page.
+          </p>
+        </section>
       )}
 
       {checkoutError && (

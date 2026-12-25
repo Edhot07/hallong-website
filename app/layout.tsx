@@ -7,6 +7,7 @@ import { getQueryClient } from "@/lib/get-query-client";
 import { CART_QUERY_KEY, CURRENT_MEMBER_QUERY_KEY } from "@/lib/query-keys";
 import { QueryProvider } from "@/context/query-provider";
 import { CartUIProvider } from "@/context/cart-ui-context";
+import { DeliveryPincodeProvider } from "@/context/delivery-pincode-context";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { CartDrawer } from "@/components/cart/CartDrawer";
@@ -69,11 +70,13 @@ export default async function RootLayout({
         <QueryProvider>
           <HydrationBoundary state={dehydrate(queryClient)}>
             <CartUIProvider>
-              <Navbar />
-              <main className="flex-1">{children}</main>
-              <CartDrawer />
-              <Footer />
-              <Toaster />
+              <DeliveryPincodeProvider>
+                <Navbar />
+                <main className="flex-1">{children}</main>
+                <CartDrawer />
+                <Footer />
+                <Toaster />
+              </DeliveryPincodeProvider>
             </CartUIProvider>
           </HydrationBoundary>
         </QueryProvider>

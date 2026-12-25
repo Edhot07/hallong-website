@@ -18,12 +18,17 @@ import { useAuth } from "@/hooks/useAuth";
 import { memberOrdersKey } from "@/lib/query-keys";
 import { wixBrowserClient } from "@/lib/wix-client.browser";
 import { getOrderDetails } from "@/wix-api/orders";
+import {
+  orderTrackingNumber,
+  useShipmentTracking,
+} from "@/hooks/useShipmentTracking";
 import type { OrderItem } from "@/types/product";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { OrderProgress } from "@/components/profile/OrderStepper";
 import { FulfillmentBadge } from "@/components/profile/FulfillmentBadge";
+import { ShipmentTrackingPanel } from "@/components/profile/ShipmentTracking";
 import {
   CreateProductReviewDialog,
   type ReviewableOrderItem,
@@ -76,21 +81,29 @@ function DetailSkeleton() {
 //Tracking Information
 function TrackingInfo({
   tracking,
+  liveStatus,
 }: {
   tracking: NonNullable<OrderItem["lineItems"][number]["tracking"]>;
+  /** Current carrier status from live tracking, when resolved. */
+  liveStatus?: string;
 }) {
   return (
     <div className="mt-1.5 border-l-2 border-zinc-200 pl-2 dark:border-zinc-800">
+      {liveStatus && (
+        <p className="font-mono text-[10px] uppercase tracking-wider text-zinc-900 dark:text-zinc-100">
+          {liveStatus}
+        </p>
+      )}
       {tracking.shippedOn && (
         <p className="font-mono text-[10px] uppercase tracking-wider text-zinc-400">
           Shipped on {tracking.shippedOn}
         </p>
       )}
-      {(tracking.provider || tracking.number) && (
+      {/* {(tracking.provider || tracking.number) && (
         <p className="text-[11px] text-zinc-500">
           {[tracking.provider, tracking.number].filter(Boolean).join(" · ")}
         </p>
-      )}
+      )} */}
       {tracking.link && (
         <a
           href={tracking.link}
@@ -110,10 +123,15 @@ function ItemRow({
   item,
   canReview,
   onWriteReview,
+  delivered,
+  liveStatus,
 }: {
   item: OrderItem["lineItems"][number];
   canReview: boolean;
   onWriteReview: (target: ReviewableOrderItem) => void;
+  /** True when live courier tracking reports the parcel delivered. */
+  delivered: boolean;
+  liveStatus?: string;
 }) {
   const productPath = item.productSlug || item.productId;
   const hasTracking = Boolean(
@@ -138,7 +156,10 @@ function ItemRow({
           <h3 className="truncate text-sm font-medium text-zinc-950 group-hover:underline dark:text-zinc-100">
             {item.productName}
           </h3>
-          <FulfillmentBadge status={item.fulfillmentStatus} />
+          <FulfillmentBadge
+            status={item.fulfillmentStatus}
+            delivered={delivered}
+          />
         </div>
         {item.options && item.options.length > 0 && (
           <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-zinc-500">
@@ -153,7 +174,7 @@ function ItemRow({
           Qty: {item.quantity}
         </div>
         {hasTracking && item.tracking && (
-          <TrackingInfo tracking={item.tracking} />
+          <TrackingInfo tracking={item.tracking} liveStatus={liveStatus} />
         )}
       </div>
     </>
@@ -241,6 +262,13 @@ export default function OrderDetailsPage() {
     staleTime: 0,
   });
 
+  // Live courier status for this order's AWB — feeds the stepper, the
+  // per-item badges and the tracking panel through one shared query.
+  const { tracking: shipment } = useShipmentTracking(
+    order ? orderTrackingNumber(order) : undefined,
+  );
+  const delivered = Boolean(shipment?.delivered);
+
   if (isLoadingMember || !member?.id) {
     return (
       <div className="max-w-5xl px-4 py-10 sm:px-6 lg:px-8 lg:py-16">
@@ -289,7 +317,11 @@ export default function OrderDetailsPage() {
                 {order.paymentStatus}
               </Badge>
               <Badge variant="secondary" className="text-[9px]">
-                {order.fulfillmentStatus}
+                {order.fulfillmentStatus === "FULFILLED"
+                  ? "SHIPPED"
+                  : order.fulfillmentStatus === "PARTIALLY_FULFILLED"
+                    ? "SOME SHIPPED"
+                    : "PREPARING"}
               </Badge>
             </div>
           )}
@@ -342,6 +374,9 @@ export default function OrderDetailsPage() {
       ) : (
         <>
           <OrderProgress order={order} />
+          <div className="mt-6">
+            <ShipmentTrackingPanel order={order} />
+          </div>
 
           <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
             <section className="border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950 lg:col-span-2">
@@ -364,6 +399,13 @@ export default function OrderDetailsPage() {
                       item={item}
                       canReview={canReview}
                       onWriteReview={setReviewTarget}
+                      delivered={delivered}
+                      liveStatus={
+                        shipment?.delivered ||
+                        (shipment && item.tracking?.number)
+                          ? shipment?.statusLabel
+                          : undefined
+                      }
                     />
                   );
                 })}
